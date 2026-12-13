@@ -41,7 +41,7 @@ def test_login_logout(admin_client):
     assert r.status_code == 303 and r.headers["location"].startswith("/login")
     assert login(c, *ADMIN).status_code == 303
     assert c.get("/today").status_code == 200
-    assert "กำลังพัฒนา" in c.get("/today").text
+    assert "กระทบยอด" in c.get("/today").text
 
 
 def test_wrong_password(admin_client):

@@ -1,0 +1,31 @@
+<tr id="txn-{{ t.id }}" class="editing">
+  <td colspan="7">
+    <div class="small"><strong>{{ t.posted_at.strftime('%d/%m/%Y %H:%M') }}</strong> · {{ t.amount_satang|baht }} · {{ t.description or '' }}{% if t.note %} · NOTE: {{ t.note }}{% endif %}</div>
+    {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+    <form class="row-form" hx-post="/statements/txn/{{ t.id }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <label>ประเภท
+        <select name="txn_class">
+          {% for k in class_order %}<option value="{{ k }}" {{ 'selected' if k == t.txn_class.value }}>{{ class_labels[k] }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>หมวด
+        <input name="category" value="{{ t.category or '' }}" list="cats-{{ t.id }}" maxlength="100" autocomplete="off">
+        <datalist id="cats-{{ t.id }}">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
+      </label>
+      <label>บุคคล
+        <select name="person_id">
+          <option value="">-</option>
+          {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if p.id == t.person_id }}>{{ p.display_name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>นับเป็นวันที่
+        <input type="date" name="attributed_date" value="{{ t.attributed_date.isoformat() }}">
+      </label>
+      <label class="check"><input type="checkbox" name="save_rule"> จำเป็นกฎ</label>
+      <button type="submit" class="primary">บันทึก</button>
+      <button type="button" hx-get="/statements/txn/{{ t.id }}?mode={{ mode }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">ยกเลิก</button>
+    </form>
+  </td>
+</tr>

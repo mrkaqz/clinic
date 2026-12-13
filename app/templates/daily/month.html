@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "daily/_macros.html" import month_bar, status_badge, money %}
+{% block title %}ตารางรายวัน{% endblock %}
+{% block content %}
+<h1>ตารางรายวัน — {{ p.month_name }} {{ p.year_be }}</h1>
+{{ month_bar("/today/month", p) }}
+<section class="card table-wrap">
+<table>
+  <thead><tr><th>วันที่</th><th class="num">ยอดรวม</th><th class="num">รักษา</th><th class="num">ผ่าตัด</th><th class="num">US</th>
+  <th class="num">Loyverse</th><th class="num">Mae Manee</th><th class="num">โอน</th><th class="num">คืนเงิน</th><th class="num">Diff</th><th>สถานะ</th></tr></thead>
+  <tbody>
+  {% for r in rep.days %}
+  <tr>
+    <td data-label="วันที่"><a href="/today?date={{ r.date.isoformat() }}">{{ r.date|thaidate }}</a></td>
+    <td class="num" data-label="ยอดรวม">{{ r.keyed|baht if r.keyed is not none else '—' }}</td>
+    <td class="num" data-label="รักษา">{{ money(r.treatment) if r.treatment is not none else '—' }}</td>
+    <td class="num" data-label="ผ่าตัด">{{ r.surgery_total|baht }}</td>
+    <td class="num" data-label="US">{{ r.us|baht }}</td>
+    <td class="num" data-label="Loyverse">{{ r.loyverse|baht }}</td>
+    <td class="num" data-label="Mae Manee">{{ r.maemanee|baht if r.maemanee is not none else '—' }}</td>
+    <td class="num" data-label="โอน">{{ r.transfers|baht }}</td>
+    <td class="num" data-label="คืนเงิน">{{ r.refunds|baht }}</td>
+    <td class="num" data-label="Diff">{{ money(r.diff) if r.diff is not none else '—' }}</td>
+    <td data-label="สถานะ">{{ status_badge(r) }}</td>
+  </tr>
+  {% endfor %}
+  <tr class="total"><td>รวม</td><td class="num">{{ rep.income|baht }}</td><td class="num">{{ rep.treatment_total|baht }}</td>
+    <td class="num">{{ rep.surgery_total|baht }}</td><td class="num">{{ rep.us_total|baht }}</td><td></td><td></td><td></td>
+    <td class="num">{{ rep.refunds|baht }}</td><td class="num">{{ money(rep.recon_diff) }}</td><td>{% if rep.pending_days %}<span class="badge warn">รอ statement {{ rep.pending_days }} วัน</span>{% endif %}</td></tr>
+  </tbody>
+</table>
+</section>
+{% endblock %}

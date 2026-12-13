@@ -1,0 +1,22 @@
+{% macro month_bar(path, p) %}
+<form method="get" action="{{ path }}" class="row-form period boxed">
+  <a class="chip" href="{{ path }}?ym={{ p.prev }}">&lsaquo; เดือนก่อน</a>
+  <label>ปี (พ.ศ.)
+    <select name="year">{% for y in p.years %}<option value="{{ y }}" {{ 'selected' if y == p.year_be }}>{{ y }}</option>{% endfor %}</select>
+  </label>
+  <label>เดือน
+    <select name="month">{% for n in p.months %}<option value="{{ loop.index }}" {{ 'selected' if loop.index == p.month }}>{{ n }}</option>{% endfor %}</select>
+  </label>
+  <button type="submit">ดู</button>
+  <a class="chip" href="{{ path }}?ym={{ p.next }}">เดือนถัดไป &rsaquo;</a>
+</form>
+{% endmacro %}
+
+{% macro status_badge(day) %}
+{% if day.status == 'pending_statement' %}<span class="badge warn">รอ statement</span>
+{% elif day.status == 'missing_total' %}<span class="badge warn">ยังไม่คีย์</span>
+{% elif day.diff == 0 %}<span class="badge">ตรง</span>
+{% else %}<span class="badge warn">ต่าง {{ day.diff|baht }}</span>{% endif %}
+{% endmacro %}
+
+{% macro money(v) %}<span class="{{ 'neg' if v is not none and v < 0 }}">{{ v|baht }}</span>{% endmacro %}

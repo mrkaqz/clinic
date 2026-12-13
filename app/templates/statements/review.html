@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Statement · รอจัดหมวด{% endblock %}
+{% block content %}
+<h1>Statement</h1>
+{% set review_count = rows|length %}
+{% include "statements/_tabs.html" %}
+<section class="card">
+  <h2>รายการรอจัดหมวด ({{ rows|length }})</h2>
+  <p class="muted small">เลือกประเภท/หมวด แล้วติ๊ก "จำเป็นกฎ" เพื่อสร้างกฎให้รายการที่คล้ายกัน</p>
+  {% include "statements/_table.html" %}
+</section>
+{% endblock %}

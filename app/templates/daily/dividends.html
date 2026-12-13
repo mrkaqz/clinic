@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "daily/_macros.html" import money %}
+{% block title %}ปันผล{% endblock %}
+{% block content %}
+<h1>ปันผลรายไตรมาส — ไตรมาส {{ q }} ปี {{ year_be }}</h1>
+<form method="get" action="/dividends" class="row-form boxed period">
+  <label>ปี (พ.ศ.) <select name="year">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select></label>
+  <label>ไตรมาส <select name="q">{% for n in (1,2,3,4) %}<option value="{{ n }}" {{ 'selected' if n == q }}>Q{{ n }}</option>{% endfor %}</select></label>
+  <button type="submit">ดู</button>
+</form>
+{% for w in qr.warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
+<section class="card">
+  <h2>กำไรรายเดือน</h2>
+  <div class="kv">
+    {% for m, v in qr.months %}<span>{{ month_names[m-1] }}</span><span class="v">{{ money(v) }}</span>{% endfor %}
+    <span><b>รวมไตรมาส</b></span><span class="v"><b>{{ money(qr.profit) }}</b></span>
+    {% if qr.dividends %}<span>กองปันผล (ไม่นำขาดทุนมาหัก)</span><span class="v">{{ qr.dividends.pool|baht }}</span>{% endif %}
+  </div>
+</section>
+{% if qr.dividends %}
+<section class="card table-wrap">
+  <h2>ปันผลต่อหุ้นส่วน</h2>
+  <table>
+    <thead><tr><th>หุ้นส่วน</th><th class="num">%</th><th class="num">ส่วนแบ่ง</th><th class="num">เบิกล่วงหน้า</th><th class="num">คงจ่าย</th><th></th></tr></thead>
+    <tbody>
+    {% for ln in qr.dividends.lines %}
+    <tr><td data-label="หุ้นส่วน">{{ qr.names.get(ln.person, ln.person) }}</td><td class="num" data-label="%">{{ ln.bp|pct }}%</td>
+      <td class="num" data-label="ส่วนแบ่ง">{{ ln.share|baht }}</td><td class="num" data-label="เบิกล่วงหน้า">{{ ln.advance|baht }}</td>
+      <td class="num" data-label="คงจ่าย"><b>{{ money(ln.payable) }}</b></td>
+      <td>{% if ln.overdrawn %}<span class="badge warn">เบิกเกิน</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+<section class="card table-wrap">
+  <h2>รายการเบิกล่วงหน้าในไตรมาส</h2>
+  <table>
+    <thead><tr><th>วันที่</th><th>หุ้นส่วน</th><th class="num">จำนวน</th><th>ที่มา</th><th>หมายเหตุ</th></tr></thead>
+    <tbody>
+    {% for a in qr.advances %}
+    <tr><td data-label="วันที่">{{ a.date|thaidate }}</td><td data-label="หุ้นส่วน">{{ a.name }}</td><td class="num" data-label="จำนวน">{{ a.amount|baht }}</td>
+      <td data-label="ที่มา">{{ 'statement' if a.source == 'bank' else 'บันทึกเอง' }}</td><td data-label="หมายเหตุ">{{ a.note or '' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">ไม่มีรายการ</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

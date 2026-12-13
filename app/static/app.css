@@ -53,3 +53,16 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.85rem}
 }
 .ro-row{margin:.25rem 0}
+.pos{color:#1c7a4f}.neg{color:#b3261e}
+td.wrap{max-width:420px;word-break:break-word}
+tr.editing td{background:#f6faf8}
+/* daily / reports */
+.neg{color:var(--err)}
+tr.total td,tr.total th{font-weight:700;background:#f3f7f5}
+.kv{display:grid;grid-template-columns:1fr auto;gap:.2rem 1rem;max-width:520px}
+.kv .v{text-align:right;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:1rem}
+.surg-row{display:flex;gap:.5rem;align-items:flex-end;margin:.3rem 0}
+.surg-row>*{flex:1 1 120px}.surg-row>button{flex:0 0 auto}
+.period{align-items:center}
+details.drill summary{cursor:pointer;color:var(--brand)}

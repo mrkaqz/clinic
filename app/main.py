@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import auth, db
 from app.config import Settings, get_settings
 from app.routers import auth as auth_router
-from app.routers import pages, setup, users
+from app.routers import daily, pages, setup, statements, users
 from app.web import STATIC_DIR, render
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,5 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router.router)
     app.include_router(users.router)
     app.include_router(setup.router)
+    app.include_router(daily.router)
+    app.include_router(statements.router)
     app.include_router(pages.router)
     return app

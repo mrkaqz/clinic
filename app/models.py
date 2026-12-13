@@ -365,7 +365,10 @@ class LoyverseReceipt(Base):
 
 class DividendAdvance(Base):
     __tablename__ = "dividend_advance"
-    __table_args__ = (UniqueConstraint("bank_txn_id", name="uq_dividend_advance_bank_txn"),)
+    __table_args__ = (
+        UniqueConstraint("bank_txn_id", name="uq_dividend_advance_bank_txn"),
+        UniqueConstraint("account_txn_id", name="uq_dividend_advance_account_txn"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     date: Mapped[dt.date] = mapped_column(Date)
@@ -373,6 +376,8 @@ class DividendAdvance(Base):
     amount_satang: Mapped[int] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     bank_txn_id: Mapped[int | None] = mapped_column(ForeignKey("bank_txn.id"), nullable=True)
+    # manual advance keyed in รายการเงิน (account_txn class advance_dividend); at most one of the two links is set
+    account_txn_id: Mapped[int | None] = mapped_column(ForeignKey("account_txn.id"), nullable=True)
 
 
 # ---------------------------------------------------------------- admin

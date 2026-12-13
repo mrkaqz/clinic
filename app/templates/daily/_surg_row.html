@@ -1,0 +1,11 @@
+<div class="surg-row">
+  <label>แพทย์ผู้ผ่าตัด
+    <select name="surg_person" aria-label="แพทย์ผู้ผ่าตัด">
+      {% for p in doctors %}<option value="{{ p.id }}" {{ 'selected' if p.id == pid }}>{{ p.display_name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>ค่าผ่าตัด (บาท)
+    <input name="surg_amount" value="{{ amount }}" inputmode="decimal" aria-label="ค่าผ่าตัด">
+  </label>
+  <button type="button" class="danger" hx-get="/today/empty" hx-target="closest .surg-row" hx-swap="outerHTML">ลบ</button>
+</div>

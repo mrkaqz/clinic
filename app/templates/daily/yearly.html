@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "daily/_macros.html" import money %}
+{% block title %}รายปี{% endblock %}
+{% block content %}
+<h1>สรุปรายปี {{ year_be }}</h1>
+<form method="get" action="/yearly" class="row-form boxed period">
+  <label>ปี (พ.ศ.) <select name="year">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select></label>
+  <button type="submit">ดู</button>
+</form>
+<section class="card table-wrap">
+<table>
+  <thead><tr><th>เดือน</th><th class="num">รายได้</th><th class="num">คืนเงิน</th><th class="num">รายจ่าย</th><th class="num">Payroll</th><th class="num">กำไร</th><th class="num">Diff</th></tr></thead>
+  <tbody>
+  {% for m in yr.months %}
+  <tr><td data-label="เดือน"><a href="/summary?ym={{ year_be }}-{{ '%02d' % m.month }}">{{ ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][m.month-1] }}</a></td>
+    <td class="num" data-label="รายได้">{{ m.income|baht }}</td><td class="num" data-label="คืนเงิน">{{ m.refunds|baht }}</td>
+    <td class="num" data-label="รายจ่าย">{{ m.expenses_total|baht }}</td><td class="num" data-label="Payroll">{{ m.payroll.total|baht }}</td>
+    <td class="num" data-label="กำไร">{{ money(m.profit.profit) }}</td><td class="num" data-label="Diff">{{ money(m.recon_diff) }}</td></tr>
+  {% if m.month % 3 == 0 %}
+  {% set qr = yr.quarters[m.month // 3 - 1] %}
+  <tr class="total"><td>ไตรมาส {{ m.month // 3 }}</td><td class="num">{{ (yr.months[m.month-3:m.month]|sum(attribute='income')) |baht }}</td><td></td><td></td><td></td>
+    <td class="num">{{ money(qr.profit) }}</td><td></td></tr>
+  {% endif %}
+  {% endfor %}
+  <tr class="total"><td>รวมปี</td><td class="num">{{ yr.total('income')|baht }}</td><td class="num">{{ yr.total('refunds')|baht }}</td>
+    <td class="num">{{ yr.total('expenses')|baht }}</td><td class="num">{{ yr.total('payroll')|baht }}</td>
+    <td class="num">{{ money(yr.total('profit')) }}</td><td></td></tr>
+  </tbody>
+</table>
+</section>
+<section class="card table-wrap">
+  <h2>ปันผลรายไตรมาส</h2>
+  <table>
+    <thead><tr><th>ไตรมาส</th><th class="num">กำไร</th><th class="num">กองปันผล</th><th>ส่วนแบ่ง/คงจ่ายต่อหุ้นส่วน</th></tr></thead>
+    <tbody>
+    {% for qr in yr.quarters %}
+    <tr><td data-label="ไตรมาส"><a href="/dividends?year={{ year_be }}&q={{ qr.quarter }}">Q{{ qr.quarter }}</a></td>
+      <td class="num" data-label="กำไร">{{ money(qr.profit) }}</td>
+      <td class="num" data-label="กองปันผล">{{ qr.dividends.pool|baht if qr.dividends else '—' }}</td>
+      <td data-label="ส่วนแบ่ง">{% if qr.dividends %}{% for ln in qr.dividends.lines %}{{ qr.names.get(ln.person) }}: {{ ln.payable|baht }}{% if ln.overdrawn %} <span class="badge warn">เบิกเกิน</span>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

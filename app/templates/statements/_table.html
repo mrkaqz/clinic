@@ -1,0 +1,9 @@
+<div class="table-wrap">
+<table>
+  <thead><tr><th>เวลา</th><th>รายการ</th><th class="num">จำนวน</th><th class="num">คงเหลือ</th><th>ประเภท</th><th>นับเป็นวันที่</th><th></th></tr></thead>
+  <tbody>
+  {% for t in rows %}{% include "statements/_row.html" %}
+  {% else %}<tr><td colspan="7" class="muted">ไม่มีรายการ</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>

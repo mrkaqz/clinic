@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Statement{% endblock %}
+{% block content %}
+<h1>Statement</h1>
+{% set mode = mode|default("index") %}{% include "statements/_tabs.html" %}
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+{% if review_count %}<p><a href="/statements/review" class="badge warn">มี {{ review_count }} รายการรอจัดหมวด</a></p>{% endif %}
+{% if can_edit %}
+<section class="card">
+  <h2>นำเข้า Statement SCB (PDF)</h2>
+  {% if accounts %}
+  <form method="post" action="/statements/upload" enctype="multipart/form-data" class="row-form" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>บัญชี
+      <select name="account_id" required>{% for a in accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select>
+    </label>
+    <label>ไฟล์ PDF (ไม่เกิน {{ max_mb }} MB)
+      <input type="file" name="file" accept="application/pdf,.pdf" required>
+    </label>
+    <label>รหัสผ่าน PDF (ถ้ามี — ไม่ถูกเก็บ)
+      <input type="password" name="password" autocomplete="off">
+    </label>
+    <button type="submit" class="primary">นำเข้า</button>
+  </form>
+  {% else %}
+  <p class="muted">ยังไม่มีบัญชีชนิด SCB — เพิ่มได้ที่ Setup &gt; บัญชีเงิน</p>
+  {% endif %}
+</section>
+{% endif %}
+<section class="card">
+  <h2>ประวัติการนำเข้า</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>บัญชี</th><th>ช่วงเวลา</th><th>ไฟล์</th><th class="num">เพิ่ม</th><th class="num">ข้าม</th><th>ผู้อัปโหลด</th><th>เมื่อ</th>{% if is_admin %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for imp, acc_name, uname in imports %}
+      <tr>
+        <td data-label="บัญชี">{{ acc_name }}</td>
+        <td data-label="ช่วงเวลา">{{ imp.period_start|thaidate }} - {{ imp.period_end|thaidate }}</td>
+        <td data-label="ไฟล์">{{ imp.filename }}</td>
+        <td class="num" data-label="เพิ่ม">{{ imp.rows_added }}</td>
+        <td class="num" data-label="ข้าม">{{ imp.rows_skipped }}</td>
+        <td data-label="ผู้อัปโหลด">{{ uname or '-' }}</td>
+        <td data-label="เมื่อ">{{ imp.uploaded_at|thaidate }}</td>
+        {% if is_admin %}<td>{% if imp.stored_path %}<a href="/statements/{{ imp.id }}/download">ดาวน์โหลด</a>{% endif %}</td>{% endif %}
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">ยังไม่เคยนำเข้า</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

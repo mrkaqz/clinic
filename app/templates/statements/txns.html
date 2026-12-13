@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Statement · รายการธนาคาร{% endblock %}
+{% block content %}
+<h1>Statement</h1>
+{% include "statements/_tabs.html" %}
+<section class="card">
+  <form method="get" action="/statements/txns" class="row-form">
+    <label>บัญชี
+      <select name="account">{% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == account_id }}>{{ a.name }}</option>{% endfor %}</select>
+    </label>
+    <label>เดือน
+      <select name="ym">{% for k, label in months %}<option value="{{ k }}" {{ 'selected' if k == ym }}>{{ label }}</option>{% endfor %}</select>
+    </label>
+    <label>ประเภท
+      <select name="class"><option value="">ทั้งหมด</option>{% for k in class_order %}<option value="{{ k }}" {{ 'selected' if k == cls }}>{{ class_labels[k] }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit">แสดง</button>
+  </form>
+</section>
+<section class="card">
+  {% include "statements/_table.html" %}
+</section>
+{% endblock %}

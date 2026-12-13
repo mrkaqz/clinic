@@ -10,14 +10,7 @@ from app.web import render
 router = APIRouter()
 
 PLACEHOLDERS = {
-    "/today": "วันนี้",
-    "/expenses": "รายจ่าย",
-    "/ot": "OT/PT",
     "/statements": "Statement",
-    "/payroll": "Payroll",
-    "/summary": "สรุปเดือน",
-    "/dividends": "ปันผล",
-    "/yearly": "รายปี",
     "/dashboard": "Dashboard",
 }
 

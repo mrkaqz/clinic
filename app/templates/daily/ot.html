@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "daily/_macros.html" import month_bar, money %}
+{% block title %}OT/PT{% endblock %}
+{% block content %}
+<h1>OT / ลา / PT — {{ p.month_name }} {{ p.year_be }}</h1>
+{{ month_bar("/ot", p) }}
+<section class="card">
+  <h2>สรุปเดือนนี้</h2>
+  <div class="kv">
+    {% for s in staff %}{% if ot_tot.get(s.id) %}<span>{{ s.display_name }} (OT/ลา)</span><span class="v">{{ money(ot_tot[s.id]) }}</span>{% endif %}{% endfor %}
+    {% for n, v in pt_tot.items() %}<span>{{ n }} (PT)</span><span class="v">{{ money(v) }}</span>{% endfor %}
+  </div>
+  {% if not ot_tot and not pt_tot %}<p class="muted">ยังไม่มีรายการ</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>OT / ลา (บาท, + = OT, − = หักลา)</h2>
+  {% if can_edit %}
+  <form method="post" action="/ot/entry" class="row-form boxed">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>วันที่ <input type="date" name="date" value="{{ default_date }}" required></label>
+    <label>พนักงาน <select name="person_id" required>{% for s in staff %}<option value="{{ s.id }}">{{ s.display_name }}</option>{% endfor %}</select></label>
+    <label>จำนวน <input name="amount" inputmode="decimal" placeholder="เช่น 500 หรือ -300" required></label>
+    <label>หมายเหตุ <input name="note" maxlength="200"></label>
+    <button class="primary" type="submit">เพิ่ม</button>
+  </form>
+  {% endif %}
+  {% for e in rep.ot_entries %}
+  {% if can_edit %}
+  <div class="row-form boxed">
+    <form method="post" action="/ot/entry/{{ e.id }}" class="row-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>วันที่ <input type="date" name="date" value="{{ e.date.isoformat() }}" required></label>
+      <label>พนักงาน <select name="person_id">{% for s in staff %}<option value="{{ s.id }}" {{ 'selected' if s.id == e.person_id }}>{{ s.display_name }}</option>{% endfor %}</select></label>
+      <label>จำนวน <input name="amount" value="{{ e.amount_satang|baht_plain }}" inputmode="decimal" required></label>
+      <label>หมายเหตุ <input name="note" value="{{ e.note or '' }}" maxlength="200"></label>
+      <button type="submit">บันทึก</button>
+    </form>
+    <form method="post" action="/ot/entry/{{ e.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบรายการนี้?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger" type="submit">ลบ</button>
+    </form>
+  </div>
+  {% else %}
+  <p>{{ e.date|thaidate }} · {{ names.get(e.person_id, '?') }} · {{ money(e.amount_satang) }} {{ e.note or '' }}</p>
+  {% endif %}
+  {% endfor %}
+</section>
+
+<section class="card">
+  <h2>Part-time (PT)</h2>
+  {% if can_edit %}
+  <datalist id="pt-names">{% for n in pt_names %}<option value="{{ n }}">{% endfor %}</datalist>
+  <form method="post" action="/ot/pt" class="row-form boxed">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>วันที่ <input type="date" name="date" value="{{ default_date }}" required></label>
+    <label>ชื่อ <input name="worker_name" list="pt-names" required maxlength="100"></label>
+    <label>จำนวน <input name="amount" inputmode="decimal" required></label>
+    <label>หมายเหตุ <input name="note" maxlength="200"></label>
+    <button class="primary" type="submit">เพิ่ม</button>
+  </form>
+  {% endif %}
+  {% for e in rep.pt_entries %}
+  {% if can_edit %}
+  <div class="row-form boxed">
+    <form method="post" action="/ot/pt/{{ e.id }}" class="row-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>วันที่ <input type="date" name="date" value="{{ e.date.isoformat() }}" required></label>
+      <label>ชื่อ <input name="worker_name" value="{{ e.worker_name }}" list="pt-names" required maxlength="100"></label>
+      <label>จำนวน <input name="amount" value="{{ e.amount_satang|baht_plain }}" inputmode="decimal" required></label>
+      <label>หมายเหตุ <input name="note" value="{{ e.note or '' }}" maxlength="200"></label>
+      <button type="submit">บันทึก</button>
+    </form>
+    <form method="post" action="/ot/pt/{{ e.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบรายการนี้?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger" type="submit">ลบ</button>
+    </form>
+  </div>
+  {% else %}
+  <p>{{ e.date|thaidate }} · {{ e.worker_name }} · {{ money(e.amount_satang) }} {{ e.note or '' }}</p>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endblock %}

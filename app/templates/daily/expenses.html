@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "daily/_macros.html" import month_bar, money %}
+{% block title %}รายการเงิน{% endblock %}
+{% block content %}
+<h1>รายการเงิน (บันทึกเอง) — {{ p.month_name }} {{ p.year_be }}</h1>
+{{ month_bar("/expenses", p) }}
+<p class="muted small">รายจ่ายจาก statement SCB นำเข้าที่หน้า Statement — หน้านี้สำหรับรายการเงินสด/ธนาคารอื่น/โอนเงินสดฝากธนาคาร เงินฝากเข้า SCB ไม่ต้องคีย์ฝั่ง SCB (มาจาก statement)</p>
+{% if can_edit %}
+<section class="card">
+  <h2>เพิ่มรายการ</h2>
+  <form method="post" action="/expenses" class="row-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% set t = none %}{% include "daily/_txn_fields.html" %}
+    <button class="primary" type="submit">เพิ่ม</button>
+  </form>
+</section>
+{% endif %}
+<section class="card table-wrap">
+  <h2>รายการ ({{ rows|length }}) · เข้า {{ total_in|baht }} · ออก {{ total_out|baht }}</h2>
+  <table>
+    <thead><tr><th>วันที่</th><th>บัญชี</th><th>ประเภท</th><th>หมวด/ผู้เกี่ยวข้อง</th><th class="num">จำนวน</th><th>หมายเหตุ</th><th></th></tr></thead>
+    <tbody>
+    {% for t in rows %}
+    <tr>
+      <td data-label="วันที่">{{ t.date|thaidate }}</td>
+      <td data-label="บัญชี">{{ acc_names.get(t.account_id) }}{% if t.counter_account_id %} → {{ acc_names.get(t.counter_account_id) }}{% endif %}</td>
+      <td data-label="ประเภท">{{ t.txn_class.value }}</td>
+      <td data-label="หมวด">{{ t.category or '' }} {{ names.get(t.person_id, '') if t.person_id else '' }}</td>
+      <td class="num" data-label="จำนวน">{{ money(t.amount_satang) }}</td>
+      <td data-label="หมายเหตุ">{{ t.note or '' }}</td>
+      <td>{% if can_edit %}<details><summary>แก้ไข</summary>
+        <form method="post" action="/expenses/{{ t.id }}" class="row-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {% include "daily/_txn_fields.html" %}
+          <button type="submit">บันทึก</button>
+        </form>
+        <form method="post" action="/expenses/{{ t.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบรายการนี้?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger" type="submit">ลบ</button>
+        </form></details>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="7" class="muted">ยังไม่มีรายการ</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="card">
+  <h2>นับเงินจริง (เงินสดในลิ้นชัก)</h2>
+  {% if cash %}<p>ยอดเงินสดตามระบบสิ้นเดือน: <b>{{ cash.closing|baht }}</b></p>{% endif %}
+  {% if can_edit %}
+  <form method="post" action="/expenses/cash-count" class="row-form boxed">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>วันที่ <input type="date" name="date" value="{{ default_date }}" required></label>
+    <label>นับได้ (บาท) <input name="counted" inputmode="decimal" required></label>
+    <label>หมายเหตุ <input name="note" maxlength="200"></label>
+    <button class="primary" type="submit">บันทึก</button>
+  </form>
+  {% endif %}
+  {% for c in counts %}
+  {% set sysv = sys_close.get(c.date.day) %}
+  <div class="row-form boxed">
+    <span>{{ c.date|thaidate }} · นับได้ {{ c.counted_satang|baht }} · ระบบ {{ sysv|baht }} · ส่วนต่าง {{ money(c.counted_satang - sysv) if sysv is not none else '—' }} {{ c.note or '' }}</span>
+    {% if can_edit %}<form method="post" action="/expenses/cash-count/{{ c.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบ?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger" type="submit">ลบ</button></form>{% endif %}
+  </div>
+  {% else %}<p class="muted">ยังไม่มีการนับ</p>{% endfor %}
+</section>
+{% endblock %}

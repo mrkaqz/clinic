@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "daily/_macros.html" import month_bar, money %}
+{% block title %}Payroll{% endblock %}
+{% block content %}
+<h1>Payroll — {{ p.month_name }} {{ p.year_be }}</h1>
+{{ month_bar("/payroll", p) }}
+{% for w in rep.warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
+<section class="card table-wrap">
+<table>
+  <thead><tr><th>ชื่อ</th><th class="num">เงินเดือน</th><th class="num">ค่าผ่าตัด</th><th class="num">Ultrasound</th><th class="num">OT/ลา</th><th class="num">PT</th><th class="num">รวม</th></tr></thead>
+  <tbody>
+  {% for ln in rep.payroll.lines %}
+  <tr>
+    <td data-label="ชื่อ">{{ ln.name }}{% if ln.key is string %} <span class="badge">PT</span>{% endif %}</td>
+    <td class="num" data-label="เงินเดือน">{{ ln.salary|baht }}</td>
+    <td class="num" data-label="ค่าผ่าตัด">{{ ln.surgery_share|baht }}</td>
+    <td class="num" data-label="Ultrasound">{{ ln.us_share|baht }}</td>
+    <td class="num" data-label="OT/ลา">{{ money(ln.ot_total) }}</td>
+    <td class="num" data-label="PT">{{ ln.pt_total|baht }}</td>
+    <td class="num" data-label="รวม"><b>{{ ln.total|baht }}</b></td>
+  </tr>
+  {% else %}<tr><td colspan="7" class="muted">ไม่มีข้อมูล</td></tr>{% endfor %}
+  <tr class="total"><td>รวมทั้งหมด</td><td colspan="5"></td><td class="num">{{ rep.payroll.total|baht }}</td></tr>
+  </tbody>
+</table>
+</section>
+<section class="card">
+  <h2>รายละเอียดรายการ</h2>
+  {% for ln in rep.payroll.lines %}
+  <details class="drill"><summary>{{ ln.name }} — {{ ln.total|baht }}</summary>
+    <table>
+      <thead><tr><th>วันที่</th><th>ประเภท</th><th>รายละเอียด</th><th class="num">จำนวน</th></tr></thead>
+      <tbody>
+      {% for r in details[ln.key] %}
+      <tr><td data-label="วันที่">{{ r.date|thaidate if r.date else '' }}</td>
+        <td data-label="ประเภท">{{ {'salary':'เงินเดือน','surgery':'ผ่าตัด','us':'Ultrasound','ot':'OT/ลา','pt':'PT'}[r.kind] }}</td>
+        <td data-label="รายละเอียด">{{ r.label }}</td><td class="num" data-label="จำนวน">{{ money(r.amount) }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">ไม่มีรายการ</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </details>
+  {% endfor %}
+</section>
+{% endblock %}
