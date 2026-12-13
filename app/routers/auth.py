@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from hmac import compare_digest
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -89,6 +90,7 @@ def login_submit(
 
     user.failed_attempts = 0
     user.locked_until = None
+    log_change(db, user, "login", "user", user.id, None, {"ip": ip})
     db.commit()
     resp = RedirectResponse(auth.safe_next(next), status_code=303)
     auth.create_session(db, request, resp, user)
@@ -108,11 +110,21 @@ def logout(request: Request, db: Session = Depends(get_db), user: User = Depends
 # ------------------------------------------------------------------ first admin
 
 
+NO_SETUP_TOKEN_MSG = "ยังไม่ได้ตั้งค่า SETUP_TOKEN — ให้ผู้ดูแลระบบตั้งค่าตัวแปร SETUP_TOKEN ใน environment ของ container แล้วเริ่มระบบใหม่ จึงจะสร้างผู้ดูแลคนแรกได้"
+BAD_SETUP_TOKEN_MSG = "รหัส SETUP_TOKEN ไม่ถูกต้อง"
+
+
+def _token_ctx(request: Request) -> dict:
+    s = request.app.state.settings
+    required = s.env == "prod"
+    return {"token_required": required, "token_missing": required and not s.setup_token}
+
+
 @router.get("/setup-first-admin")
 def first_admin_form(request: Request, db: Session = Depends(get_db)):
     if auth.has_users(db):
         raise HTTPException(status_code=404)
-    return _login_page(request, "first_admin.html")
+    return _login_page(request, "first_admin.html", _token_ctx(request))
 
 
 @router.post("/setup-first-admin")
@@ -122,6 +134,7 @@ def first_admin_submit(
     password: str = Form(""),
     password2: str = Form(""),
     csrf_token: str = Form(""),
+    setup_token: str = Form(""),
     db: Session = Depends(get_db),
 ):
     if auth.has_users(db):
@@ -129,7 +142,13 @@ def first_admin_submit(
     auth.verify_pre_csrf(request, csrf_token)
     username = username.strip()
     error = None
-    if not username or len(username) > 64:
+    tctx = _token_ctx(request)
+    expected = request.app.state.settings.setup_token
+    if tctx["token_missing"]:
+        error = NO_SETUP_TOKEN_MSG
+    elif tctx["token_required"] and not compare_digest(setup_token.encode(), expected.encode()):
+        error = BAD_SETUP_TOKEN_MSG
+    elif not username or len(username) > 64:
         error = "กรุณากรอกชื่อผู้ใช้ (ไม่เกิน 64 ตัวอักษร)"
     elif password != password2:
         error = "รหัสผ่านทั้งสองช่องไม่ตรงกัน"
@@ -137,7 +156,7 @@ def first_admin_submit(
         error = auth.password_problem(password)
     if error:
         request.state.pre_csrf = request.cookies.get(auth.PRE_CSRF_COOKIE, "")
-        return render(request, "first_admin.html", {"error": error, "username": username}, 400)
+        return render(request, "first_admin.html", {"error": error, "username": username, **tctx}, 400)
 
     user = User(username=username, password_hash=auth.hash_password(password), role=Role.admin)
     db.add(user)

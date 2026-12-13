@@ -7,7 +7,7 @@ from __future__ import annotations
 import io
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 PASSWORD_ERROR_MSG = "รหัสผ่าน PDF ไม่ถูกต้อง"
@@ -245,20 +245,30 @@ def parse_statement_text(text: str) -> ParsedStatement:
                 "ยอดยกมาของหน้าไม่ตรงกับยอดคงเหลือในรายการ"
             )
 
+    if period is not None:
+        lo, hi = period[0] - timedelta(days=1), period[1] + timedelta(days=1)
+        for i, r in enumerate(rows):
+            if not lo <= r.posted_at.date() <= hi:
+                raise StatementValidationError(
+                    f"วันที่ของรายการลำดับ {i + 1} อยู่นอกช่วงของสเตทเมนต์ ({r.posted_at:%d/%m/%Y})", row_index=i
+                )
+
     sum_debit = -sum(r.amount_satang for r in rows if r.amount_satang < 0)
     sum_credit = sum(r.amount_satang for r in rows if r.amount_satang > 0)
     n_debit = sum(1 for r in rows if r.amount_satang < 0)
     n_credit = len(rows) - n_debit
 
-    if tot_debit is not None and tot_debit != sum_debit:
+    if tot_debit is None or tot_credit is None or cnt_debit is None or cnt_credit is None:
+        raise StatementValidationError("ไม่พบยอดรวม (TOTAL AMOUNTS / TOTAL ITEMS) ท้ายสเตทเมนต์")
+    if tot_debit != sum_debit:
         raise StatementValidationError(
             f"ยอดรวมเดบิตไม่ตรง: footer {tot_debit} แต่รวมได้ {sum_debit} (satang)"
         )
-    if tot_credit is not None and tot_credit != sum_credit:
+    if tot_credit != sum_credit:
         raise StatementValidationError(
             f"ยอดรวมเครดิตไม่ตรง: footer {tot_credit} แต่รวมได้ {sum_credit} (satang)"
         )
-    if cnt_debit is not None and (cnt_debit, cnt_credit) != (n_debit, n_credit):
+    if (cnt_debit, cnt_credit) != (n_debit, n_credit):
         raise StatementValidationError(
             f"จำนวนรายการไม่ตรง: footer {cnt_debit}/{cnt_credit} แต่นับได้ {n_debit}/{n_credit}"
         )

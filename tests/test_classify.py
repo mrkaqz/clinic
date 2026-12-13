@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from app.services.classify import (
+    Rule,
     classify_row,
     default_rules,
     normalize,
@@ -71,7 +72,9 @@ def test_debit_rules():
     assert _deb("ค่ายา คืน").txn_class == "expense"  # more specific wins
     assert _deb("ซื้อของเล่น").txn_class == "unclassified"
     assert _deb("", desc="TRUE MOVE H ").category == "โทรศัพท์/อินเทอร์เน็ต"
-    assert _deb("ptt น้ำมัน").txn_class == "payroll" or True  # documented loose prefix
+    assert _deb("ptt น้ำมัน").txn_class == "unclassified"  # '^pt' is a whole leading word
+    assert _deb("PTน้องเอ").txn_class == "payroll"
+    assert _deb("OT กลางคืน").txn_class == "unclassified"  # 'คืน' only as a leading word
 
 
 def test_custom_rule_priority_and_suggest():
@@ -97,3 +100,33 @@ def test_august_fixture_classification():
     unclassified = [r.note for r, c in zip(st.rows, cls) if c.txn_class == "unclassified"]
     assert unclassified == [], f"unclassified notes: {unclassified}"
     assert counts["maemanee"] > 0
+    refunds = sorted(r.note for r, c in zip(st.rows, cls) if c.txn_class == "refund")
+    assert len(refunds) == 2 and any("คืนทำหมัน" in n for n in refunds) and any("โอนผิด" in n for n in refunds)
+    assert counts["payroll"] == 4
+
+
+def test_credit_rule_applies_before_internal_and_customer():
+    rule = suggest_rule_from_row(row(datetime(2026, 8, 5), 100000, "d", "ประกัน"), "internal", None)
+    assert rule.direction == "credit"
+    rules = [rule] + RULES
+    c = classify_row(row(datetime(2026, 8, 5), 100000, "รับโอนจาก KBANK x9999 คนอื่น", "ประกัน"), rules, OWNERS)
+    assert c.txn_class == "internal" and c.rule_index == 0
+    # a credit rule does not hit debits, and debit rules do not hit credits
+    assert classify_row(row(datetime(2026, 8, 5), -100000, "x", "ประกัน"), rules, OWNERS).txn_class == "unclassified"
+    c = classify_row(row(datetime(2026, 8, 5), 100000, "รับโอนจาก KBANK x9999", "ค่ายา"), RULES, OWNERS)
+    assert c.txn_class == "customer_transfer"
+    # Mae Manee still wins over rules
+    mm = row(datetime(2026, 8, 3), 392000, "MaeManee*616 QR02/08", "ประกัน")
+    assert classify_row(mm, rules, OWNERS).txn_class == "maemanee"
+    # rules also beat the C1/TELL internal fallback
+    r2 = Rule(priority=1, match_text="ฝากพิเศษ", field="note", direction="credit", txn_class="refund")
+    c = classify_row(row(datetime(2026, 8, 5), 5000, "", "ฝากพิเศษ", code="C1", channel="TELL"), [r2], OWNERS)
+    assert c.txn_class == "refund"
+
+
+def test_owner_key_min_length():
+    d = "รับโอนจาก SCB x1234 นาย กขคงจฉ"
+    short = classify_row(row(datetime(2026, 8, 5), 100, d), RULES, ["นาย กข"])
+    assert short.txn_class == "customer_transfer"  # key 'กข' too short to be trusted
+    ok = classify_row(row(datetime(2026, 8, 5), 100, d), RULES, ["นาย กขคงจฉ"])
+    assert ok.txn_class == "internal"

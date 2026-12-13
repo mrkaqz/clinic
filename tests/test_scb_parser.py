@@ -123,3 +123,22 @@ def test_tampered_footer():
     bad = SYNTH.replace("TOTAL ITEMS 1 1", "TOTAL ITEMS 2 1")
     with pytest.raises(StatementValidationError):
         parse_statement_text(bad)
+
+
+def test_missing_footer_totals_rejected():
+    no_totals = "\n".join(l for l in SYNTH.splitlines() if not l.startswith("TOTAL"))
+    with pytest.raises(StatementValidationError):
+        parse_statement_text(no_totals)
+    no_items = SYNTH.replace("TOTAL ITEMS 1 1\n", "")
+    with pytest.raises(StatementValidationError):
+        parse_statement_text(no_items)
+
+
+def test_row_date_outside_period_rejected():
+    bad = SYNTH.replace("02/08/26 10:00", "05/09/26 10:00")
+    with pytest.raises(StatementValidationError) as ei:
+        parse_statement_text(bad)
+    assert ei.value.row_index == 1
+    # one day of slack on each side is allowed
+    ok = SYNTH.replace("01/08/26 03:49", "31/07/26 23:59")
+    assert len(parse_statement_text(ok).rows) == 2

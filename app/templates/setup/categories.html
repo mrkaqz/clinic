@@ -14,7 +14,7 @@
         <input name="sort" value="{{ c.sort }}" inputmode="numeric" size="3" aria-label="ลำดับ">
         <button type="submit">บันทึก</button>
       </form>
-      <form method="post" action="/setup/categories/{{ c.id }}/delete" class="inline">
+      <form method="post" action="/setup/categories/{{ c.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบหมวด {{ c.name }} ใช่หรือไม่?">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit" class="danger">ลบ</button>
       </form>

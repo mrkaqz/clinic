@@ -1,10 +1,13 @@
 """Settings read from environment variables."""
 from __future__ import annotations
 
+import ipaddress
 import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
+
+DEFAULT_TRUSTED_PROXY_IPS = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 
 
 def _bool(value: str | None, default: bool) -> bool:
@@ -24,6 +27,8 @@ class Settings:
     cookie_secure: bool
     tz: str
     env: str
+    trusted_proxies: tuple = ()
+    setup_token: str = ""
 
     @property
     def db_path(self) -> Path:
@@ -48,6 +53,20 @@ def _load_secret(data_dir: Path, env: str) -> str:
     return key
 
 
+def parse_networks(raw: str) -> tuple:
+    """Comma list of IPs/CIDRs -> ip_network objects (invalid entries are ignored)."""
+    out = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            out.append(ipaddress.ip_network(part, strict=False))
+        except ValueError:
+            continue
+    return tuple(out)
+
+
 def get_settings() -> Settings:
     data_dir = get_data_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -58,4 +77,6 @@ def get_settings() -> Settings:
         cookie_secure=_bool(os.environ.get("COOKIE_SECURE"), True),
         tz=os.environ.get("TZ", "Asia/Bangkok"),
         env=env,
+        trusted_proxies=parse_networks(os.environ.get("TRUSTED_PROXY_IPS") or DEFAULT_TRUSTED_PROXY_IPS),
+        setup_token=os.environ.get("SETUP_TOKEN", "").strip(),
     )

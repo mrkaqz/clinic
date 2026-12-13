@@ -52,3 +52,4 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   td{border:0;padding:.25rem .4rem}
   td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:.85rem}
 }
+.ro-row{margin:.25rem 0}

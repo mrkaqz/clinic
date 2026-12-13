@@ -8,6 +8,7 @@ from datetime import date
 from typing import Iterable, Sequence
 
 MAEMANEE_RE = re.compile(r"MaeManee\*\d+\s*QR(\d{2})/(\d{2})", re.IGNORECASE)
+MIN_OWNER_KEY_LEN = 6
 _TITLES = ("นางสาว", "น.ส.", "นาย", "นาง", "mrs.", "mrs", "mr.", "mr", "ms.", "ms", "miss")
 
 
@@ -53,13 +54,19 @@ def _strip_titles(s: str) -> str:
 def _text_matches(match_text: str, haystack: str) -> bool:
     """match_text is already normalized.
 
-    '^foo' = starts with; short pure-ASCII words match on word boundaries;
-    otherwise plain substring.
+    '^foo' = starts with, as a whole leading word when the term ends in an ASCII letter/digit
+    ('^pt' matches "pt x" but not "ptt"; Thai has no word breaks so a Thai-ending term is a plain
+    prefix); short pure-ASCII words match on word boundaries; otherwise plain substring.
     """
     if not match_text:
         return False
     if match_text.startswith("^"):
-        return haystack.startswith(match_text[1:])
+        term = match_text[1:]
+        if not term:
+            return False
+        if term[-1].isascii() and term[-1].isalnum():
+            return re.match(rf"{re.escape(term)}(?![a-z0-9])", haystack) is not None
+        return haystack.startswith(term)
     stripped = match_text.strip()
     if stripped.isascii() and stripped.isalnum() and len(stripped) <= 4:
         return re.search(rf"(?<![a-z0-9]){re.escape(stripped)}(?![a-z0-9])", haystack) is not None
@@ -83,7 +90,7 @@ def _is_owner_transfer(desc: str, owner_names: Sequence[str]) -> bool:
     d = d.replace("รับโอนจาก", "")
     for name in owner_names:
         key = _strip_titles(_nospace(name))
-        if not key:
+        if len(key) < MIN_OWNER_KEY_LEN:
             continue
         head = key[:10]
         if head in d:
@@ -112,18 +119,13 @@ def classify_row(row, rules: Sequence[Rule], owner_names: Sequence[str] = ()) ->
     desc = getattr(row, "description", "") or ""
     amount = row.amount_satang
 
+    direction = "credit" if amount > 0 else "debit"
+
     if amount > 0:
         qr = _qr_date(desc, posted)
         if qr is not None or MAEMANEE_RE.search(desc):
             return Classification("maemanee", None, None, qr or posted)
-        if (getattr(row, "code", "") or "").upper() == "C1" or \
-                (getattr(row, "channel", "") or "").upper() == "TELL":
-            return Classification("internal", "ฝากเงินสด", None, posted)
-        if _is_owner_transfer(desc, owner_names):
-            return Classification("internal", None, None, posted)
-        return Classification("customer_transfer", None, None, posted)
 
-    direction = "debit"
     order = sorted(range(len(rules)), key=lambda i: (rules[i].priority, i))
     for i in order:
         r = rules[i]
@@ -131,6 +133,14 @@ def classify_row(row, rules: Sequence[Rule], owner_names: Sequence[str] = ()) ->
             continue
         if _text_matches(normalize(r.match_text), _field_text(row, r.field)):
             return Classification(r.txn_class, r.category, r.person_id, posted, i)
+
+    if amount > 0:
+        if (getattr(row, "code", "") or "").upper() == "C1" or \
+                (getattr(row, "channel", "") or "").upper() == "TELL":
+            return Classification("internal", "ฝากเงินสด", None, posted)
+        if _is_owner_transfer(desc, owner_names):
+            return Classification("internal", None, None, posted)
+        return Classification("customer_transfer", None, None, posted)
     return Classification("unclassified", None, None, posted)
 
 
@@ -154,7 +164,7 @@ def default_rules() -> list[Rule]:
         ("^pt", "note", "payroll", "Part-time"),
         ("ปันผล", "note", "advance_dividend", None),
         ("โอนผิด", "note", "refund", None),
-        ("คืน", "note", "refund", None),
+        ("^คืน", "note", "refund", None),
         ("ถุง", "note", "expense", "ของใช้"),
     ]
     return [

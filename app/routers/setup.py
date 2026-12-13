@@ -5,7 +5,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app import auth, settings_store
@@ -16,6 +16,7 @@ from app.models import (
     Account,
     AccountKind,
     ExpenseCategory,
+    MonthClose,
     PartnerShare,
     Person,
     Salary,
@@ -149,14 +150,72 @@ def _year_values(db: Session, year: int, people: list[Person]) -> dict[str, str]
     return vals
 
 
-def _sum_pct(vals: dict[str, str], names: list[str]) -> str:
-    total = 0
+def _sum_pct(vals: dict[str, str], names: list[str], extra_bp: int = 0) -> str:
+    total = extra_bp
     try:
         for n in names:
             total += parse_percent_bp(vals.get(n, "0"))
     except ValueError:
         return "?"
     return bp_to_pct(total)
+
+
+def _person_label(by_id: dict[int, Person], pid: int | None) -> str:
+    if pid is None:
+        return "ร้าน"
+    p = by_id.get(pid)
+    if p is None:
+        return f"#{pid}"
+    return p.display_name if p.active else f"{p.display_name} (ไม่ใช้งาน)"
+
+
+def _untouched(db: Session, year: int, people: list[Person]) -> dict:
+    """Existing rows for people NOT present in the editable forms (inactive / no longer eligible).
+
+    Saves only replace rows for people on the form; these rows are kept, shown read-only and
+    counted in the 100% split validation.
+    """
+    eligible_ids = {p.id for p in _eligible_people(people)}
+    partner_ids = {p.id for p in people if p.active and p.is_partner}
+    doctor_ids = {p.id for p in people if p.active and p.is_doctor}
+    sal = [(s.person_id, s.monthly_amount_satang)
+           for s in db.scalars(select(Salary).where(Salary.year_be == year)) if s.person_id not in eligible_ids]
+    par = [(s.person_id, s.percent_bp)
+           for s in db.scalars(select(PartnerShare).where(PartnerShare.year_be == year))
+           if s.person_id not in partner_ids]
+    us = [(s.person_id, s.percent_bp)
+          for s in db.scalars(select(UsSplit).where(UsSplit.year_be == year))
+          if s.person_id is not None and s.person_id not in eligible_ids]
+    surg_rec: dict[int, list[tuple[int | None, int]]] = {}   # active operator, recipient not on form
+    surg_ops: dict[int, list[tuple[int | None, int]]] = {}   # operator not on form at all
+    for s in db.scalars(select(SurgerySplit).where(SurgerySplit.year_be == year)):
+        if s.operator_person_id not in doctor_ids:
+            surg_ops.setdefault(s.operator_person_id, []).append((s.recipient_person_id, s.percent_bp))
+        elif s.recipient_person_id is not None and s.recipient_person_id not in eligible_ids:
+            surg_rec.setdefault(s.operator_person_id, []).append((s.recipient_person_id, s.percent_bp))
+    return {"sal": sal, "par": par, "us": us, "surg_rec": surg_rec, "surg_ops": surg_ops}
+
+
+def _bp_total(rows) -> int:
+    return sum(bp for _pid, bp in rows)
+
+
+def _display_untouched(u: dict, people: list[Person]) -> dict:
+    by_id = {p.id: p for p in people}
+    return {
+        "sal": [(_person_label(by_id, pid), baht_plain(v)) for pid, v in u["sal"]],
+        "par": [(_person_label(by_id, pid), bp_to_pct(v)) for pid, v in u["par"]],
+        "us": [(_person_label(by_id, pid), bp_to_pct(v)) for pid, v in u["us"]],
+        "surg_rec": {op: [(_person_label(by_id, pid), bp_to_pct(v)) for pid, v in rows]
+                     for op, rows in u["surg_rec"].items()},
+        "surg_ops": [(_person_label(by_id, op), [(_person_label(by_id, pid), bp_to_pct(v)) for pid, v in rows])
+                     for op, rows in u["surg_ops"].items()],
+    }
+
+
+def _closed_months(db: Session, year_be: int) -> list[int]:
+    greg = year_be - 543
+    return list(db.scalars(select(MonthClose.month).where(MonthClose.year == greg).order_by(MonthClose.month)))
 
 
 async def _year_page(request: Request, db: Session, year: int | None, overrides: dict[str, str] | None = None,
@@ -171,13 +230,17 @@ async def _year_page(request: Request, db: Session, year: int | None, overrides:
         partners = [p for p in people if p.active and p.is_partner]
         vals = _year_values(db, year, people)
         vals.update(overrides or {})
+        u = _untouched(db, year, people)
         sums = {
-            "partner": _sum_pct(vals, [f"partner_{p.id}" for p in partners]),
-            "us": _sum_pct(vals, ["us_shop"] + [f"us_{p.id}" for p in eligible]),
+            "partner": _sum_pct(vals, [f"partner_{p.id}" for p in partners], _bp_total(u["par"])),
+            "us": _sum_pct(vals, ["us_shop"] + [f"us_{p.id}" for p in eligible], _bp_total(u["us"])),
         }
         for op in doctors:
-            sums[f"surg_{op.id}"] = _sum_pct(vals, [f"surg_{op.id}_shop"] + [f"surg_{op.id}_{p.id}" for p in eligible])
-        ctx.update(eligible=eligible, doctors=doctors, partners=partners, vals=vals, sums=sums)
+            sums[f"surg_{op.id}"] = _sum_pct(vals, [f"surg_{op.id}_shop"] + [f"surg_{op.id}_{p.id}" for p in eligible],
+                                             _bp_total(u["surg_rec"].get(op.id, [])))
+        closed = _closed_months(db, year)
+        ctx.update(eligible=eligible, doctors=doctors, partners=partners, vals=vals, sums=sums,
+                   hidden=_display_untouched(u, people), closed_months=closed)
     return _page(request, "year", "setup/year.html", ctx, status)
 
 
@@ -211,12 +274,32 @@ def _form_strings(form) -> dict[str, str]:
     return {k: str(v) for k, v in form.items() if k != "csrf_token"}
 
 
-@router.post("/year/{year}/salaries")
-async def save_salaries(year: int, request: Request, db: Session = Depends(get_db),
-                        user: User = Depends(auth.require_admin)):
+async def _year_form(request: Request, db: Session, year: int):
+    """Common start of a year-config save. Returns (form, people, blocked_response_or_None)."""
     _require_year(db, year)
     form = await request.form()
     people = list(db.scalars(select(Person).order_by(Person.id)).all())
+    closed = _closed_months(db, year)
+    if closed and str(form.get("confirm_closed", "")) != "1":
+        months = ", ".join(str(m) for m in closed)
+        msg = (f"ปี {year} มีเดือนที่ปิดงวดแล้ว (เดือน {months}) — การแก้ไขจะกระทบตัวเลขที่ปิดไว้ "
+               "ติ๊ก \"ยืนยันแก้ไขทั้งที่ปิดงวดแล้ว\" แล้วบันทึกอีกครั้ง")
+        return form, people, await _year_page(request, db, year, _form_strings(form), [msg], 409)
+    return form, people, None
+
+
+def _log_closed_edit(db: Session, user: User, year: int) -> None:
+    closed = _closed_months(db, year)
+    if closed:
+        log_change(db, user, "edit_closed_year", "year_config", year, None, {"closed_months": closed})
+
+
+@router.post("/year/{year}/salaries")
+async def save_salaries(year: int, request: Request, db: Session = Depends(get_db),
+                        user: User = Depends(auth.require_admin)):
+    form, people, blocked = await _year_form(request, db, year)
+    if blocked is not None:
+        return blocked
     errors: list[str] = []
     amounts: dict[int, int] = {}
     for p in _eligible_people(people):
@@ -227,10 +310,12 @@ async def save_salaries(year: int, request: Request, db: Session = Depends(get_d
     if errors:
         return await _year_page(request, db, year, _form_strings(form), errors, 400)
     before = {s.person_id: s.monthly_amount_satang for s in db.scalars(select(Salary).where(Salary.year_be == year))}
-    db.execute(delete(Salary).where(Salary.year_be == year))
+    # only people on the form are replaced; rows of inactive people stay untouched
+    db.execute(delete(Salary).where(Salary.year_be == year, Salary.person_id.in_(list(amounts))))
     for pid, amt in amounts.items():
         if amt:
             db.add(Salary(year_be=year, person_id=pid, monthly_amount_satang=amt))
+    _log_closed_edit(db, user, year)
     log_change(db, user, "update", "salary", year, before, {k: v for k, v in amounts.items() if v})
     db.commit()
     return _redirect(db, request, f"/setup/year?year={year}", "บันทึกเงินเดือนแล้ว")
@@ -239,24 +324,28 @@ async def save_salaries(year: int, request: Request, db: Session = Depends(get_d
 @router.post("/year/{year}/partners")
 async def save_partners(year: int, request: Request, db: Session = Depends(get_db),
                         user: User = Depends(auth.require_admin)):
-    _require_year(db, year)
-    form = await request.form()
-    people = list(db.scalars(select(Person).order_by(Person.id)).all())
+    form, people, blocked = await _year_form(request, db, year)
+    if blocked is not None:
+        return blocked
     partners = [p for p in people if p.active and p.is_partner]
     errors: list[str] = []
     bps = _group_bp(form, [f"partner_{p.id}" for p in partners], errors, "สัดส่วนหุ้นส่วน")
-    if not errors and sum(bps.values()) != 10000:
-        errors.append(f"สัดส่วนหุ้นส่วนรวม {bp_to_pct(sum(bps.values()))}% ต้องเท่ากับ 100%")
+    kept = _bp_total(_untouched(db, year, people)["par"])
+    total = sum(bps.values()) + kept
+    if not errors and total != 10000:
+        errors.append(f"สัดส่วนหุ้นส่วนรวม {bp_to_pct(total)}% ต้องเท่ากับ 100%")
     if errors:
         return await _year_page(request, db, year, _form_strings(form), errors, 400)
     before = {s.person_id: s.percent_bp for s in db.scalars(select(PartnerShare).where(PartnerShare.year_be == year))}
-    db.execute(delete(PartnerShare).where(PartnerShare.year_be == year))
+    db.execute(delete(PartnerShare).where(PartnerShare.year_be == year,
+                                          PartnerShare.person_id.in_([p.id for p in partners])))
     after = {}
     for p in partners:
         bp = bps[f"partner_{p.id}"]
         if bp:
             db.add(PartnerShare(year_be=year, person_id=p.id, percent_bp=bp))
             after[p.id] = bp
+    _log_closed_edit(db, user, year)
     log_change(db, user, "update", "partner_share", year, before, after)
     db.commit()
     return _redirect(db, request, f"/setup/year?year={year}", "บันทึกสัดส่วนหุ้นส่วนแล้ว")
@@ -265,17 +354,18 @@ async def save_partners(year: int, request: Request, db: Session = Depends(get_d
 @router.post("/year/{year}/surgery")
 async def save_surgery(year: int, request: Request, db: Session = Depends(get_db),
                        user: User = Depends(auth.require_admin)):
-    _require_year(db, year)
-    form = await request.form()
-    people = list(db.scalars(select(Person).order_by(Person.id)).all())
+    form, people, blocked = await _year_form(request, db, year)
+    if blocked is not None:
+        return blocked
     eligible = _eligible_people(people)
     doctors = [p for p in people if p.active and p.is_doctor]
+    kept = _untouched(db, year, people)["surg_rec"]
     errors: list[str] = []
     new_rows: list[tuple[int, int | None, int]] = []
     for op in doctors:
         names = {"shop": f"surg_{op.id}_shop", **{p.id: f"surg_{op.id}_{p.id}" for p in eligible}}
         bps = _group_bp(form, list(names.values()), errors, f"ส่วนแบ่งผ่าตัด ({op.display_name} ผ่า)")
-        total = sum(bps.values())
+        total = sum(bps.values()) + _bp_total(kept.get(op.id, []))
         if bps and total != 10000 and len(bps) == len(names):
             errors.append(f"ส่วนแบ่งผ่าตัด ({op.display_name} ผ่า) รวม {bp_to_pct(total)}% ต้องเท่ากับ 100%")
         for key, field in names.items():
@@ -285,9 +375,15 @@ async def save_surgery(year: int, request: Request, db: Session = Depends(get_db
         return await _year_page(request, db, year, _form_strings(form), errors, 400)
     before = [(s.operator_person_id, s.recipient_person_id, s.percent_bp)
               for s in db.scalars(select(SurgerySplit).where(SurgerySplit.year_be == year))]
-    db.execute(delete(SurgerySplit).where(SurgerySplit.year_be == year))
+    # replace only (operator on form) x (recipient on form or shop); everything else is kept
+    recipient_ids = [p.id for p in eligible]
+    for op in doctors:
+        db.execute(delete(SurgerySplit).where(
+            SurgerySplit.year_be == year, SurgerySplit.operator_person_id == op.id,
+            or_(SurgerySplit.recipient_person_id.is_(None), SurgerySplit.recipient_person_id.in_(recipient_ids))))
     for op_id, rec_id, bp in new_rows:
         db.add(SurgerySplit(year_be=year, operator_person_id=op_id, recipient_person_id=rec_id, percent_bp=bp))
+    _log_closed_edit(db, user, year)
     log_change(db, user, "update", "surgery_split", year, before, new_rows)
     db.commit()
     return _redirect(db, request, f"/setup/year?year={year}", "บันทึกส่วนแบ่งผ่าตัดแล้ว")
@@ -296,25 +392,28 @@ async def save_surgery(year: int, request: Request, db: Session = Depends(get_db
 @router.post("/year/{year}/us")
 async def save_us(year: int, request: Request, db: Session = Depends(get_db),
                   user: User = Depends(auth.require_admin)):
-    _require_year(db, year)
-    form = await request.form()
-    people = list(db.scalars(select(Person).order_by(Person.id)).all())
+    form, people, blocked = await _year_form(request, db, year)
+    if blocked is not None:
+        return blocked
     eligible = _eligible_people(people)
     names = {"shop": "us_shop", **{p.id: f"us_{p.id}" for p in eligible}}
     errors: list[str] = []
     bps = _group_bp(form, list(names.values()), errors, "ส่วนแบ่ง Ultrasound")
-    if not errors and sum(bps.values()) != 10000:
-        errors.append(f"ส่วนแบ่ง Ultrasound รวม {bp_to_pct(sum(bps.values()))}% ต้องเท่ากับ 100%")
+    total = sum(bps.values()) + _bp_total(_untouched(db, year, people)["us"])
+    if not errors and total != 10000:
+        errors.append(f"ส่วนแบ่ง Ultrasound รวม {bp_to_pct(total)}% ต้องเท่ากับ 100%")
     if errors:
         return await _year_page(request, db, year, _form_strings(form), errors, 400)
     before = {s.person_id: s.percent_bp for s in db.scalars(select(UsSplit).where(UsSplit.year_be == year))}
-    db.execute(delete(UsSplit).where(UsSplit.year_be == year))
+    db.execute(delete(UsSplit).where(UsSplit.year_be == year,
+                                     or_(UsSplit.person_id.is_(None), UsSplit.person_id.in_([p.id for p in eligible]))))
     after = {}
     for key, field in names.items():
         if bps[field]:
             pid = None if key == "shop" else key
             db.add(UsSplit(year_be=year, person_id=pid, percent_bp=bps[field]))
             after[pid] = bps[field]
+    _log_closed_edit(db, user, year)
     log_change(db, user, "update", "us_split", year, before, after)
     db.commit()
     return _redirect(db, request, f"/setup/year?year={year}", "บันทึกส่วนแบ่ง Ultrasound แล้ว")

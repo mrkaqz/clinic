@@ -150,3 +150,114 @@ def test_secret_settings_never_echoed(admin_client):
     assert "ตั้งค่าแล้ว" in c.get("/setup/settings").text
     c.post("/setup/settings", data={"clear_loyverse_token": "on", "csrf_token": csrf(c)})
     assert "ยังไม่ได้ตั้งค่า" in c.get("/setup/settings").text
+
+
+# ------------------------------------------------------------------ inactive people keep their rows
+
+
+def _deactivate(c, pid):
+    c.post(f"/setup/people/{pid}", data={"name": "x", "display_name": "x", "is_partner": "on",
+                                          "csrf_token": csrf(c)})  # no 'active' flag -> inactive
+
+
+def test_salary_save_keeps_inactive_person_row(admin_client):
+    c, ids = admin_client, _people()
+    with appdb.SessionLocal() as s:
+        s.add(Salary(year_be=2569, person_id=ids["โก้"], monthly_amount_satang=3_000_000))
+        s.add(Salary(year_be=2569, person_id=ids["บี"], monthly_amount_satang=1_000_000))
+        s.commit()
+    _deactivate(c, ids["โก้"])
+    page = c.get("/setup/year?year=2569").text
+    assert "(ไม่ใช้งาน)" in page and "30000.00" in page.replace(",", "") or "30,000" in page
+    data = {f"salary_{ids['แนท']}": "50000", f"salary_{ids['บี']}": "12000", "csrf_token": csrf(c)}
+    assert c.post("/setup/year/2569/salaries", data=data).status_code == 303
+    with appdb.SessionLocal() as s:
+        sal = {r.person_id: r.monthly_amount_satang for r in s.scalars(select(Salary).where(Salary.year_be == 2569))}
+    assert sal == {ids["โก้"]: 3_000_000, ids["แนท"]: 5_000_000, ids["บี"]: 1_200_000}
+
+
+def test_partner_split_includes_inactive_rows(admin_client):
+    c, ids = admin_client, _people()
+    _deactivate(c, ids["โก้"])  # โก้ keeps 20% in the DB
+    # remaining active partners must sum to 80
+    bad = {f"partner_{ids['แนท']}": "70", f"partner_{ids['บี']}": "30", "csrf_token": csrf(c)}
+    r = c.post("/setup/year/2569/partners", data=bad)
+    assert r.status_code == 400 and "ต้องเท่ากับ 100%" in r.text
+    good = {f"partner_{ids['แนท']}": "60", f"partner_{ids['บี']}": "20", "csrf_token": csrf(c)}
+    assert c.post("/setup/year/2569/partners", data=good).status_code == 303
+    assert _partners(2569) == {ids["แนท"]: 6000, ids["บี"]: 2000, ids["โก้"]: 2000}
+
+
+def test_us_and_surgery_keep_inactive_rows(admin_client):
+    c, ids = admin_client, _people()
+    with appdb.SessionLocal() as s:  # give แนท's surgery a recipient who is about to become inactive
+        shop = s.scalar(select(SurgerySplit).where(SurgerySplit.year_be == 2569,
+                                                    SurgerySplit.operator_person_id == ids["แนท"],
+                                                    SurgerySplit.recipient_person_id.is_(None)))
+        shop.percent_bp -= 500
+        s.add(SurgerySplit(year_be=2569, operator_person_id=ids["แนท"], recipient_person_id=ids["บี"], percent_bp=500))
+        s.commit()
+    with appdb.SessionLocal() as s:
+        us = {r.person_id: r.percent_bp for r in s.scalars(select(UsSplit).where(UsSplit.year_be == 2569))}
+        surg = {(r.operator_person_id, r.recipient_person_id): r.percent_bp
+                for r in s.scalars(select(SurgerySplit).where(SurgerySplit.year_be == 2569))}
+    assert us.get(ids["บี"]) and surg.get((ids["แนท"], ids["บี"])) and surg.get((ids["บี"], None))
+    _deactivate(c, ids["บี"])
+    # US: post only the active people's current values -> total must still be 100 with บี's row counted
+    data = {"us_shop": bp_pct(us.get(None, 0)), f"us_{ids['แนท']}": bp_pct(us.get(ids["แนท"], 0)),
+            f"us_{ids['โก้']}": bp_pct(us.get(ids["โก้"], 0)), "csrf_token": csrf(c)}
+    assert c.post("/setup/year/2569/us", data=data).status_code == 303
+    bad = {**data, "us_shop": "99", "csrf_token": csrf(c)}
+    assert c.post("/setup/year/2569/us", data=bad).status_code == 400
+    # Surgery: แนท's recipients include inactive บี; resubmit active values unchanged
+    form = {"csrf_token": csrf(c)}
+    for op in ("แนท", "โก้"):
+        form[f"surg_{ids[op]}_shop"] = bp_pct(surg.get((ids[op], None), 0))
+        for rec in ("แนท", "โก้"):
+            form[f"surg_{ids[op]}_{ids[rec]}"] = bp_pct(surg.get((ids[op], ids[rec]), 0))
+    r = c.post("/setup/year/2569/surgery", data=form)
+    assert r.status_code == 303
+    with appdb.SessionLocal() as s:
+        us2 = {r.person_id: r.percent_bp for r in s.scalars(select(UsSplit).where(UsSplit.year_be == 2569))}
+        surg2 = {(r.operator_person_id, r.recipient_person_id): r.percent_bp
+                 for r in s.scalars(select(SurgerySplit).where(SurgerySplit.year_be == 2569))}
+    assert us2 == us
+    assert surg2 == {k: v for k, v in surg.items() if v}  # inactive operator บี and recipient rows survived
+
+
+def bp_pct(bp):
+    return str(bp / 100)
+
+
+# ------------------------------------------------------------------ closed months
+
+
+def test_year_edit_requires_confirm_when_month_closed(admin_client):
+    from app.models import MonthClose
+    c, ids = admin_client, _people()
+    with appdb.SessionLocal() as s:
+        s.add(MonthClose(year=2026, month=8))  # 2569 BE
+        s.commit()
+    data = {f"salary_{ids['แนท']}": "40000"}
+    r = c.post("/setup/year/2569/salaries", data={**data, "csrf_token": csrf(c)})
+    assert r.status_code == 409 and "ปิดงวด" in r.text and "8" in r.text
+    with appdb.SessionLocal() as s:
+        assert s.scalars(select(Salary).where(Salary.year_be == 2569)).first() is None
+    r = c.post("/setup/year/2569/salaries", data={**data, "confirm_closed": "1", "csrf_token": csrf(c)})
+    assert r.status_code == 303
+    from app.models import AuditLog
+    with appdb.SessionLocal() as s:
+        assert s.scalar(select(AuditLog).where(AuditLog.action == "edit_closed_year")) is not None
+    # other open years are unaffected
+    assert c.post("/setup/year/2570/salaries", data={**data, "csrf_token": csrf(c)}).status_code == 303
+
+
+def test_migration_0002_schema(admin_client):
+    from sqlalchemy import inspect
+    with appdb.SessionLocal() as s:
+        insp = inspect(s.get_bind())
+        tables = insp.get_table_names()
+        assert "account_txn" in tables and "expense" not in tables
+        assert "snapshot_json" in {c["name"] for c in insp.get_columns("month_close")}
+        uqs = {tuple(u["column_names"]) for u in insp.get_unique_constraints("dividend_advance")}
+        assert ("bank_txn_id",) in uqs

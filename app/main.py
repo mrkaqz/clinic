@@ -47,6 +47,8 @@ def create_app() -> FastAPI:
             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
             "script-src 'self'; frame-ancestors 'none'; form-action 'self'",
         )
+        if settings.cookie_secure:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         if request.url.path not in ("/healthz",) and not request.url.path.startswith("/static"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response

@@ -4,6 +4,8 @@
 <h1>Setup</h1>
 {% include "setup/_tabs.html" %}
 {% macro sumline(label, value) %}<p class="muted small">รวม{{ label }}: <strong>{{ value }}%</strong> (ต้องเท่ากับ 100%)</p>{% endmacro %}
+{% macro confirm_box() %}{% if closed_months %}<label class="warn"><input type="checkbox" name="confirm_closed" value="1"> ยืนยันแก้ไขทั้งที่ปิดงวดแล้ว (เดือน {{ closed_months|join(', ') }})</label>{% endif %}{% endmacro %}
+{% macro ro_rows(rows, suffix='') %}{% for label, value in rows %}<div class="ro-row muted">{{ label }}: <strong>{{ value }}{{ suffix }}</strong></div>{% endfor %}{% endmacro %}
 <section class="card">
   <h2>ปี พ.ศ.</h2>
   <p>
@@ -24,6 +26,8 @@
   <form method="post" action="/setup/year/{{ year }}/salaries" class="row-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% for p in eligible %}<label>{{ p.display_name }} <input name="salary_{{ p.id }}" value="{{ vals['salary_' ~ p.id] }}" inputmode="decimal"></label>{% endfor %}
+    {{ ro_rows(hidden.sal) }}
+    {{ confirm_box() }}
     {% if is_admin %}<button class="primary" type="submit">บันทึก</button>{% endif %}
   </form>
 </fieldset>
@@ -32,6 +36,8 @@
   <form method="post" action="/setup/year/{{ year }}/partners" class="row-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% for p in partners %}<label>{{ p.display_name }} <input name="partner_{{ p.id }}" value="{{ vals['partner_' ~ p.id] }}" inputmode="decimal"></label>{% endfor %}
+    {{ ro_rows(hidden.par, '%') }}
+    {{ confirm_box() }}
     {% if is_admin %}<button class="primary" type="submit">บันทึก</button>{% endif %}
   </form>
   {{ sumline("", sums.partner) }}
@@ -47,9 +53,14 @@
         <label>ร้าน <input name="surg_{{ op.id }}_shop" value="{{ vals['surg_' ~ op.id ~ '_shop'] }}" inputmode="decimal"></label>
         {% for p in eligible %}<label>{{ p.display_name }} <input name="surg_{{ op.id }}_{{ p.id }}" value="{{ vals['surg_' ~ op.id ~ '_' ~ p.id] }}" inputmode="decimal"></label>{% endfor %}
       </div>
+      {{ ro_rows(hidden.surg_rec.get(op.id, []), '%') }}
       {{ sumline("", sums['surg_' ~ op.id]) }}
     </div>
     {% endfor %}
+    {% for op_label, rows in hidden.surg_ops %}
+    <div class="boxed"><h3>{{ op_label }} ผ่า (ไม่ใช้งาน)</h3>{{ ro_rows(rows, '%') }}</div>
+    {% endfor %}
+    {{ confirm_box() }}
     {% if is_admin %}<button class="primary" type="submit">บันทึก</button>{% endif %}
   </form>
 </fieldset>
@@ -59,6 +70,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>ร้าน <input name="us_shop" value="{{ vals['us_shop'] }}" inputmode="decimal"></label>
     {% for p in eligible %}<label>{{ p.display_name }} <input name="us_{{ p.id }}" value="{{ vals['us_' ~ p.id] }}" inputmode="decimal"></label>{% endfor %}
+    {{ ro_rows(hidden.us, '%') }}
+    {{ confirm_box() }}
     {% if is_admin %}<button class="primary" type="submit">บันทึก</button>{% endif %}
   </form>
   {{ sumline("", sums.us) }}

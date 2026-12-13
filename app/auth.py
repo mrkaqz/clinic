@@ -1,10 +1,11 @@
 """Authentication, server-side sessions, CSRF, login throttling and role guards."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import secrets
 import time
-from collections import defaultdict, deque
+from collections import deque
 from datetime import timedelta
 from hmac import compare_digest
 
@@ -60,33 +61,72 @@ def password_problem(password: str) -> str | None:
 # ------------------------------------------------------------------ IP + limiter
 
 
+def _as_ip(value: str | None):
+    try:
+        return ipaddress.ip_address((value or "").strip())
+    except ValueError:
+        return None
+
+
+def _in_networks(ip, networks) -> bool:
+    return ip is not None and any(ip in n for n in networks)
+
+
 def client_ip(request: Request) -> str:
-    cf = request.headers.get("cf-connecting-ip")
-    if cf:
-        return cf.strip()
-    return request.client.host if request.client else "unknown"
+    """Peer IP, unless the peer is a trusted proxy; then CF-Connecting-IP / X-Forwarded-For."""
+    peer = request.client.host if request.client else "unknown"
+    settings = getattr(request.app.state, "settings", None)
+    networks = getattr(settings, "trusted_proxies", ()) if settings else ()
+    if not _in_networks(_as_ip(peer), networks):
+        return peer
+    cf = _as_ip(request.headers.get("cf-connecting-ip"))
+    if cf is not None:
+        return str(cf)
+    xff = request.headers.get("x-forwarded-for", "")
+    # walk from the right: first hop that is not itself a trusted proxy is the client
+    for part in reversed([p.strip() for p in xff.split(",") if p.strip()]):
+        ip = _as_ip(part)
+        if ip is None:
+            break
+        if not _in_networks(ip, networks):
+            return str(ip)
+    return peer
 
 
 class FailureLimiter:
     """In-memory sliding-window limiter on failed logins per IP."""
 
-    def __init__(self, max_failures: int = 20, window_s: int = 900) -> None:
+    MAX_KEYS = 10_000
+
+    def __init__(self, max_failures: int = 20, window_s: int = 900, max_keys: int | None = None) -> None:
         self.max = max_failures
         self.window = window_s
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self.max_keys = max_keys or self.MAX_KEYS
+        self._hits: dict[str, deque[float]] = {}
 
-    def _prune(self, key: str) -> deque[float]:
-        q = self._hits[key]
+    def _prune(self, key: str) -> deque[float] | None:
+        q = self._hits.get(key)
+        if q is None:
+            return None
         cutoff = time.monotonic() - self.window
         while q and q[0] < cutoff:
             q.popleft()
+        if not q:
+            del self._hits[key]
+            return None
         return q
 
     def blocked(self, key: str) -> bool:
-        return len(self._prune(key)) >= self.max
+        q = self._prune(key)
+        return q is not None and len(q) >= self.max
 
     def record(self, key: str) -> None:
-        self._prune(key).append(time.monotonic())
+        q = self._prune(key)
+        if q is None:
+            while len(self._hits) >= self.max_keys:
+                del self._hits[next(iter(self._hits))]  # dict preserves insertion order: drop oldest
+            q = self._hits[key] = deque()
+        q.append(time.monotonic())
 
     def reset(self) -> None:
         self._hits.clear()

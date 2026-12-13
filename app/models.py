@@ -1,4 +1,15 @@
-"""All core tables. Money is ALWAYS integer satang."""
+"""All core tables. Money is ALWAYS integer satang.
+
+Conventions
+- Manual money movements (cash expenses, payroll paid in cash, cash->SCB deposits, ...) live in
+  ``account_txn`` (signed: + in, - out). The old ``expense`` table is gone; nothing else is used for them.
+  A transfer between accounts is one row on the source account with ``counter_account_id`` set;
+  ``bank_txn_id`` pairs a cash deposit with the SCB C1/TELL row it matches.
+- Dividend advances are ALWAYS ``dividend_advance`` rows (single source of truth). A bank_txn classified
+  ``advance_dividend`` creates/links exactly one row (``dividend_advance.bank_txn_id`` is UNIQUE).
+- ``month_close.snapshot_json`` freezes the computed results of a month when it is closed.
+- Year config (salary / splits) edits for a year that has closed months need explicit admin confirmation.
+"""
 from __future__ import annotations
 
 import enum
@@ -303,16 +314,24 @@ class ClassifyRule(Base):
 # ---------------------------------------------------------------- money movements
 
 
-class Expense(Base):
-    __tablename__ = "expense"
-    __table_args__ = (Index("ix_expense_date", "date"),)
+class AccountTxn(Base):
+    """Manual money movement on an account. amount_satang signed: + in, - out."""
+
+    __tablename__ = "account_txn"
+    __table_args__ = (Index("ix_account_txn_account_date", "account_id", "date"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    date: Mapped[dt.date] = mapped_column(Date)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    date: Mapped[dt.date] = mapped_column(Date)
     amount_satang: Mapped[int] = mapped_column(Integer)
-    category: Mapped[str] = mapped_column(String(100))
+    txn_class: Mapped[TxnClass] = mapped_column(_enum(TxnClass), default=TxnClass.expense)
+    category: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), nullable=True)
+    counter_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    bank_txn_id: Mapped[int | None] = mapped_column(ForeignKey("bank_txn.id"), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class CashCount(Base):
@@ -346,6 +365,7 @@ class LoyverseReceipt(Base):
 
 class DividendAdvance(Base):
     __tablename__ = "dividend_advance"
+    __table_args__ = (UniqueConstraint("bank_txn_id", name="uq_dividend_advance_bank_txn"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     date: Mapped[dt.date] = mapped_column(Date)
@@ -367,6 +387,7 @@ class MonthClose(Base):
     month: Mapped[int] = mapped_column(Integer)
     closed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     closed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    snapshot_json: Mapped[str | None] = mapped_column(Text, nullable=True)  # results frozen at close
 
 
 class AuditLog(Base):

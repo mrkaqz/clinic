@@ -5,8 +5,12 @@
   <h1>สร้างผู้ดูแลระบบคนแรก</h1>
   <p class="muted">ยังไม่มีผู้ใช้ในระบบ กรุณาสร้างบัญชี Admin (หน้านี้จะใช้ได้เพียงครั้งเดียว)</p>
   {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  {% if token_missing and not error %}<div class="flash error" role="alert">ยังไม่ได้ตั้งค่า SETUP_TOKEN — ให้ผู้ดูแลระบบตั้งค่าตัวแปร SETUP_TOKEN ใน environment ของ container แล้วเริ่มระบบใหม่ จึงจะสร้างผู้ดูแลคนแรกได้</div>{% endif %}
   <form method="post" action="/setup-first-admin">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if token_required %}<label>รหัส SETUP_TOKEN
+      <input type="password" name="setup_token" autocomplete="off" required>
+    </label>{% endif %}
     <label>ชื่อผู้ใช้
       <input name="username" value="{{ username|default('') }}" autocomplete="username" required maxlength="64">
     </label>
