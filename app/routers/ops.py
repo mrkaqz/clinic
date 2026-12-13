@@ -1,0 +1,307 @@
+"""Operations router: Loyverse settings/sync, month close, audit log, local backups."""
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app import auth, scheduler, settings_store
+from app.audit import log_change
+from app.db import get_db
+from app.formatting import THAI_MONTHS_FULL
+from app.models import AuditLog, MonthClose, User
+from app.routers._common import back
+from app.services import jobstatus, ledger, loyverse, snapshot
+from app.timeutil import BKK, today_bkk
+from app.web import render
+
+router = APIRouter()
+
+
+def _safe_next(path: str | None, default: str) -> str:
+    if path and path.startswith("/") and not path.startswith("//") and "\\" not in path and "\n" not in path:
+        return path
+    return default
+
+
+def _local_time(value: str | None) -> str:
+    """ISO UTC string -> 'dd/mm/yyyy(พ.ศ.) HH:MM' in Bangkok time."""
+    if not value:
+        return "-"
+    try:
+        dt = datetime.fromisoformat(value).replace(tzinfo=None) + timedelta(hours=7)
+    except ValueError:
+        return value
+    return f"{dt.day:02d}/{dt.month:02d}/{dt.year + 543} {dt:%H:%M}"
+
+
+def _status(db: Session, request: Request, job: str) -> dict | None:
+    st = jobstatus.get(db, job, request.app.state.settings.secret_key)
+    if st:
+        st = {**st, "at_local": _local_time(st.get("at"))}
+    return st
+
+
+# ====================================================================== Loyverse
+@router.get("/ops/loyverse")
+def loyverse_page(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_admin)):
+    secret = request.app.state.settings.secret_key
+    token_set = settings_store.is_set(db, loyverse.TOKEN_KEY)
+    selected = {x.lower() for x in loyverse.selected_cash_ids(db, secret)}
+    types: list[dict] = []
+    types_error = None
+    if token_set:
+        try:
+            token = settings_store.get_setting(db, loyverse.TOKEN_KEY, secret) or ""
+            types = [{"id": t.get("id"), "name": t.get("name"), "type": t.get("type"),
+                      "checked": str(t.get("id", "")).lower() in selected if selected else t.get("type") == "CASH"}
+                     for t in loyverse.fetch_payment_types(token)]
+        except loyverse.LoyverseError as exc:
+            types_error = str(exc)
+    today = today_bkk()
+    return render(request, "ops/loyverse.html", {
+        "token_set": token_set, "types": types, "types_error": types_error,
+        "using_default": not selected, "status": _status(db, request, loyverse.JOB),
+        "default_from": (today - timedelta(days=30)).isoformat(), "default_to": today.isoformat(),
+    })
+
+
+@router.post("/ops/loyverse/settings")
+async def loyverse_settings(request: Request, db: Session = Depends(get_db),
+                            user: User = Depends(auth.require_admin)):
+    form = await request.form()
+    secret = request.app.state.settings.secret_key
+    changed: dict[str, str] = {}
+    token = str(form.get("token", "")).strip()
+    if form.get("clear_token") == "on":
+        settings_store.set_setting(db, loyverse.TOKEN_KEY, None, secret)
+        changed["token"] = "(ล้างค่า)"
+    elif token:
+        settings_store.set_setting(db, loyverse.TOKEN_KEY, token, secret)
+        changed["token"] = "(ตั้งค่าใหม่)"
+    if form.get("types_submitted") == "1":
+        ids = [str(v).strip() for v in form.getlist("cash_id") if str(v).strip()]
+        settings_store.set_setting(db, loyverse.CASH_IDS_KEY, ",".join(ids), secret)
+        changed["cash_payment_type_ids"] = ",".join(ids) or "(ค่าเริ่มต้น: ชนิด CASH)"
+    log_change(db, user, "update", "app_setting", "loyverse", None, changed)  # token never logged
+    db.commit()
+    return back(db, request, "/ops/loyverse", "บันทึกการตั้งค่า Loyverse แล้ว")
+
+
+@router.post("/ops/loyverse/sync")
+async def loyverse_sync_now(request: Request, db: Session = Depends(get_db),
+                            user: User = Depends(auth.require_editor)):
+    form = await request.form()
+    target = _safe_next(str(form.get("next", "")), "/today")
+    secret = request.app.state.settings.secret_key
+    try:
+        res = await run_in_threadpool(loyverse.sync, db, secret, 7)
+    except loyverse.LoyverseError as exc:
+        return back(db, request, target, str(exc), "error")
+    return back(db, request, target, res.message())
+
+
+@router.post("/ops/loyverse/resync")
+async def loyverse_resync(request: Request, db: Session = Depends(get_db),
+                          user: User = Depends(auth.require_admin)):
+    form = await request.form()
+    try:
+        first = date.fromisoformat(str(form.get("date_from", "")))
+        last = date.fromisoformat(str(form.get("date_to", "")))
+    except ValueError:
+        return back(db, request, "/ops/loyverse", "วันที่ไม่ถูกต้อง", "error")
+    secret = request.app.state.settings.secret_key
+    try:
+        res = await run_in_threadpool(lambda: loyverse.sync(db, secret, first=first, last=last))
+    except loyverse.LoyverseError as exc:
+        return back(db, request, "/ops/loyverse", str(exc), "error")
+    log_change(db, user, "resync", "loyverse", None, None,
+               {"from": first, "to": last, "receipts": res.receipts})
+    db.commit()
+    return back(db, request, "/ops/loyverse", res.message())
+
+
+# ====================================================================== month close
+def _year_param(raw: str | None) -> int:
+    try:
+        y = int(raw or "")
+    except ValueError:
+        return today_bkk().year + 543
+    return y if 2400 <= y <= 2700 else today_bkk().year + 543
+
+
+@router.get("/close")
+def close_page(request: Request, year: str | None = None, db: Session = Depends(get_db),
+               user: User = Depends(auth.require_admin)):
+    year_be = _year_param(year)
+    year_ad = year_be - 543
+    closes = {(c.year, c.month): c for c in db.scalars(select(MonthClose).where(MonthClose.year == year_ad))}
+    names = {u.id: u.username for u in db.scalars(select(User))}
+    rows = []
+    for m in range(1, 13):
+        rep = ledger.month_report(db, year_ad, m)
+        c = closes.get((year_ad, m))
+        rows.append({
+            "month": m, "name": THAI_MONTHS_FULL[m - 1], "closed": c is not None,
+            "closed_by": names.get(c.closed_by, "-") if c else None,
+            "closed_at": _local_time(c.closed_at.isoformat()) if c else None,
+            "unclassified": rep.unclassified_count, "pending": rep.pending_days,
+            "profit": rep.profit.profit,
+        })
+    cur = today_bkk().year + 543
+    return render(request, "ops/close.html", {
+        "year_be": year_be, "rows": rows, "years": sorted({cur - 1, cur, cur + 1, year_be}),
+    })
+
+
+@router.post("/close/{year_be}/{month}/close")
+def close_month(year_be: int, month: int, request: Request, db: Session = Depends(get_db),
+                user: User = Depends(auth.require_admin)):
+    if not (1 <= month <= 12) or not (2400 <= year_be <= 2700):
+        raise HTTPException(404, "ไม่พบเดือน")
+    year_ad = year_be - 543
+    url = f"/close?year={year_be}"
+    if db.scalar(select(MonthClose.id).where(MonthClose.year == year_ad, MonthClose.month == month)):
+        return back(db, request, url, "เดือนนี้ปิดงวดแล้ว", "error")
+    rep = ledger.month_report(db, year_ad, month)
+    snap = snapshot.snapshot_month(rep)
+    row = MonthClose(year=year_ad, month=month, closed_by=user.id, snapshot_json=json.dumps(
+        snap, ensure_ascii=False, sort_keys=True))
+    db.add(row)
+    db.flush()
+    log_change(db, user, "close", "month_close", f"{year_ad}-{month:02d}", None,
+               {"income": snap["income"], "profit": snap["profit"], "unclassified": snap["unclassified_count"],
+                "pending_days": snap["pending_days"]})
+    db.commit()
+    msg = f"ปิดเดือน {THAI_MONTHS_FULL[month - 1]} {year_be} แล้ว"
+    warn = []
+    if rep.unclassified_count:
+        warn.append(f"ยังมี statement ไม่จัดหมวด {rep.unclassified_count} รายการ")
+    if rep.pending_days:
+        warn.append(f"มีวันรอ statement {rep.pending_days} วัน")
+    if warn:
+        msg += " (คำเตือน: " + ", ".join(warn) + ")"
+    return back(db, request, url, msg, "error" if warn else "ok")
+
+
+@router.post("/close/{year_be}/{month}/reopen")
+def reopen_month(year_be: int, month: int, request: Request, db: Session = Depends(get_db),
+                 user: User = Depends(auth.require_admin)):
+    year_ad = year_be - 543
+    url = f"/close?year={year_be}"
+    row = db.scalar(select(MonthClose).where(MonthClose.year == year_ad, MonthClose.month == month))
+    if row is None:
+        return back(db, request, url, "เดือนนี้ยังไม่ได้ปิดงวด", "error")
+    log_change(db, user, "reopen", "month_close", f"{year_ad}-{month:02d}",
+               {"closed_by": row.closed_by, "closed_at": row.closed_at, "snapshot": row.snapshot_json}, None)
+    db.delete(row)  # snapshot goes with the row
+    db.commit()
+    return back(db, request, url, f"เปิดเดือน {THAI_MONTHS_FULL[month - 1]} {year_be} แล้ว")
+
+
+# ====================================================================== audit log
+PAGE_SIZE = 50
+
+
+def _diff_rows(before_json: str | None, after_json: str | None) -> list[dict]:
+    def load(text):
+        if not text:
+            return {}
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return {"(raw)": text}
+        return data if isinstance(data, dict) else {"(value)": data}
+
+    b, a = load(before_json), load(after_json)
+    rows = []
+    for k in sorted(set(a) | set(b)):
+        bv, av = b.get(k), a.get(k)
+        rows.append({
+            "key": k, "before": "" if k not in b else json.dumps(bv, ensure_ascii=False),
+            "after": "" if k not in a else json.dumps(av, ensure_ascii=False),
+            "changed": (k in b) != (k in a) or bv != av,
+        })
+    return rows
+
+
+@router.get("/audit")
+def audit_page(request: Request, user_id: str = "", entity: str = "", date_from: str = "", date_to: str = "",
+               page: int = 1, db: Session = Depends(get_db), me: User = Depends(auth.require_admin)):
+    q = select(AuditLog)
+    uid = int(user_id) if user_id.strip().isdigit() else None
+    if uid is not None:
+        q = q.where(AuditLog.user_id == uid)
+    if entity.strip():
+        q = q.where(AuditLog.entity == entity.strip())
+    try:
+        if date_from:
+            q = q.where(AuditLog.at >= datetime.combine(date.fromisoformat(date_from), datetime.min.time()) - timedelta(hours=7))
+        if date_to:
+            q = q.where(AuditLog.at < datetime.combine(date.fromisoformat(date_to) + timedelta(days=1),
+                                                       datetime.min.time()) - timedelta(hours=7))
+    except ValueError:
+        date_from = date_to = ""
+    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
+    pages = max(1, -(-total // PAGE_SIZE))
+    page = min(max(page, 1), pages)
+    logs = db.scalars(q.order_by(AuditLog.id.desc()).limit(PAGE_SIZE).offset((page - 1) * PAGE_SIZE)).all()
+    users = {u.id: u.username for u in db.scalars(select(User))}
+    entries = [{
+        "id": r.id, "at": _local_time(r.at.isoformat()), "user": users.get(r.user_id, "-") if r.user_id else "-",
+        "action": r.action, "entity": r.entity, "entity_id": r.entity_id or "",
+        "diff": _diff_rows(r.before_json, r.after_json),
+    } for r in logs]
+    entities = list(db.scalars(select(AuditLog.entity).distinct().order_by(AuditLog.entity)))
+    return render(request, "ops/audit.html", {
+        "entries": entries, "users": users, "entities": entities, "f_user": uid, "f_entity": entity,
+        "date_from": date_from, "date_to": date_to, "page": page, "pages": pages, "total": total,
+    })
+
+
+# ====================================================================== backups
+def _backup_view(data_dir) -> list[dict]:
+    out = []
+    for p in scheduler.list_backups(data_dir):
+        ts = scheduler.backup_timestamp(p.name)
+        out.append({"name": p.name, "size": p.stat().st_size,
+                    "when": f"{ts.day:02d}/{ts.month:02d}/{ts.year + 543} {ts:%H:%M}" if ts else ""})
+    return out
+
+
+@router.get("/ops/backup")
+def backup_page(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_admin)):
+    return render(request, "ops/backup.html", {
+        "backups": _backup_view(request.app.state.settings.data_dir),
+        "backup_status": _status(db, request, "backup"),
+        "loyverse_status": _status(db, request, loyverse.JOB),
+        "purge_status": _status(db, request, "purge_sessions"),
+    })
+
+
+@router.post("/ops/backup/run")
+async def backup_run(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_admin)):
+    settings = request.app.state.settings
+    try:
+        path = await run_in_threadpool(scheduler.run_backup_now, settings)
+    except Exception as exc:
+        return back(db, request, "/ops/backup", f"สำรองข้อมูลไม่สำเร็จ ({type(exc).__name__})", "error")
+    log_change(db, user, "backup", "backup", path.name, None, {"file": path.name})
+    db.commit()
+    return back(db, request, "/ops/backup", f"สำรองข้อมูลแล้ว: {path.name}")
+
+
+@router.get("/ops/backup/download/{name}")
+def backup_download(name: str, request: Request, user: User = Depends(auth.require_admin)):
+    if not scheduler.BACKUP_RE.match(name):
+        raise HTTPException(404, "ไม่พบไฟล์")
+    d = scheduler.backups_dir(request.app.state.settings.data_dir).resolve()
+    path = (d / name).resolve()
+    if path.parent != d or not path.is_file():
+        raise HTTPException(404, "ไม่พบไฟล์")
+    return FileResponse(path, media_type="application/gzip", filename=name)

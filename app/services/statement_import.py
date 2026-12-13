@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.audit import log_change
@@ -92,22 +92,25 @@ def _snap(t: BankTxn) -> dict:
 def sync_advance(db: Session, txn: BankTxn) -> None:
     """Keep exactly one DividendAdvance in step with an advance_dividend bank_txn.
 
+    An advance is money taken out, so only a debit (amount < 0) can be one; a credit never creates an
+    advance (and removes any existing link).
+
     dividend_advance.person_id is NOT NULL, so the advance row only exists once a person is known; until then
     the txn shows up in the review queue (see `needs_review_filter`).
     """
     existing = db.scalar(select(DividendAdvance).where(DividendAdvance.bank_txn_id == txn.id))
-    if txn.txn_class == TxnClass.advance_dividend and txn.person_id is not None:
+    if txn.txn_class == TxnClass.advance_dividend and txn.person_id is not None and txn.amount_satang < 0:
         if existing is None:
             db.add(
                 DividendAdvance(
                     date=txn.attributed_date, person_id=txn.person_id,
-                    amount_satang=abs(txn.amount_satang), bank_txn_id=txn.id,
+                    amount_satang=-txn.amount_satang, bank_txn_id=txn.id,
                 )
             )
         else:
             existing.date = txn.attributed_date
             existing.person_id = txn.person_id
-            existing.amount_satang = abs(txn.amount_satang)
+            existing.amount_satang = -txn.amount_satang
     elif existing is not None:
         db.delete(existing)
 
@@ -249,20 +252,37 @@ def _owners_cache(db: Session):
     return get
 
 
-def _apply_rules_to_unclassified(db: Session, exclude_id: int | None = None) -> int:
-    """Classify non-manual `unclassified` rows with the current rules. Returns rows changed."""
+def _closed(db: Session, *days: date | datetime) -> bool:
+    return any(is_month_closed(db, d) for d in days)
+
+
+def _apply_rules_to_unclassified(db: Session, exclude_id: int | None = None, rule_id: int | None = None) -> int:
+    """Classify non-manual `unclassified` rows with the current rules, plus (when `rule_id` is given)
+    non-manual rows previously matched by that rule. Rows are skipped when their current dates or the
+    new attributed date fall in a closed month. Returns rows changed."""
     rules, rule_rows = load_rules(db)
     owners = _owners_cache(db)
     changed = 0
-    q = select(BankTxn).where(BankTxn.manually_set.is_(False), BankTxn.txn_class == TxnClass.unclassified)
+    cond = BankTxn.txn_class == TxnClass.unclassified
+    if rule_id is not None:
+        cond = or_(cond, BankTxn.rule_id == rule_id)
+    q = select(BankTxn).where(BankTxn.manually_set.is_(False), cond)
     for t in db.scalars(q).all():
-        if t.id == exclude_id or is_month_closed(db, t.attributed_date):
+        if t.id == exclude_id or _closed(db, t.attributed_date, t.posted_at):
             continue
         c = classify.classify_row(t, rules, owners(t.account_id))
-        if c.txn_class != "unclassified":
-            _apply(t, c, rule_rows)
-            sync_advance(db, t)
-            changed += 1
+        if c.txn_class == "unclassified" and t.txn_class == TxnClass.unclassified:
+            continue
+        if _closed(db, c.attributed_date):
+            continue
+        new_rule_id = rule_rows[c.rule_index].id if c.rule_index is not None else None
+        if (TxnClass(c.txn_class), c.category, c.person_id, c.attributed_date, new_rule_id) == (
+            t.txn_class, t.category, t.person_id, t.attributed_date, t.rule_id,
+        ):
+            continue
+        _apply(t, c, rule_rows)
+        sync_advance(db, t)
+        changed += 1
     db.flush()
     return changed
 
@@ -324,7 +344,7 @@ def reclassify(
             db.flush()
             log_change(db, user, action, "classify_rule", rule.id, before_rule,
                        {"match_text": rule.match_text, "txn_class": cls, "category": category, "person_id": person_id})
-            applied = _apply_rules_to_unclassified(db, exclude_id=txn.id)
+            applied = _apply_rules_to_unclassified(db, exclude_id=txn.id, rule_id=rule.id)
     return applied
 
 
@@ -335,9 +355,11 @@ def reapply_rules(db: Session, user: User | None = None) -> int:
     owners = _owners_cache(db)
     changed = 0
     for t in db.scalars(select(BankTxn).where(BankTxn.manually_set.is_(False))).all():
-        if is_month_closed(db, t.attributed_date) or is_month_closed(db, t.posted_at):
+        if _closed(db, t.attributed_date, t.posted_at):
             continue
         c = classify.classify_row(t, rules, owners(t.account_id))
+        if _closed(db, c.attributed_date):  # a re-run must never move a row into/out of a closed month
+            continue
         new_rule_id = rule_rows[c.rule_index].id if c.rule_index is not None else None
         if (TxnClass(c.txn_class), c.category, c.person_id, c.attributed_date, new_rule_id) != (
             t.txn_class, t.category, t.person_id, t.attributed_date, t.rule_id,

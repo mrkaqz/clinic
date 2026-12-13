@@ -23,7 +23,7 @@
       <label>นับเป็นวันที่
         <input type="date" name="attributed_date" value="{{ t.attributed_date.isoformat() }}">
       </label>
-      <label class="check"><input type="checkbox" name="save_rule"> จำเป็นกฎ</label>
+      {% if is_admin %}<label class="check"><input type="checkbox" name="save_rule"> จำเป็นกฎ</label>{% endif %}
       <button type="submit" class="primary">บันทึก</button>
       <button type="button" hx-get="/statements/txn/{{ t.id }}?mode={{ mode }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">ยกเลิก</button>
     </form>

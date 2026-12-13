@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from alembic import command
@@ -10,10 +11,10 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import auth, db
+from app import auth, db, scheduler
 from app.config import Settings, get_settings
 from app.routers import auth as auth_router
-from app.routers import daily, pages, setup, statements, users
+from app.routers import daily, ops, pages, setup, statements, users
 from app.web import STATIC_DIR, render
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,7 +33,15 @@ def create_app() -> FastAPI:
     run_migrations(settings)
     auth.ip_limiter.reset()
 
-    app = FastAPI(title="Saimoon Finance", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        scheduler.start(settings)  # no-op when DISABLE_SCHEDULER=1
+        try:
+            yield
+        finally:
+            scheduler.stop()
+
+    app = FastAPI(title="Saimoon Finance", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -80,5 +89,6 @@ def create_app() -> FastAPI:
     app.include_router(setup.router)
     app.include_router(daily.router)
     app.include_router(statements.router)
+    app.include_router(ops.router)
     app.include_router(pages.router)
     return app

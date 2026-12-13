@@ -13,6 +13,7 @@ from app import auth
 from app.formatting import THAI_MONTHS_FULL
 from app.models import YearConfig
 from app.timeutil import today_bkk
+from app.web import check_date
 
 
 def parse_ym(ym: str | None, year: int | None = None, month: int | None = None) -> tuple[int, int]:
@@ -26,7 +27,9 @@ def parse_ym(ym: str | None, year: int | None = None, month: int | None = None) 
                 y -= 543
     elif year and month:
         y, m = (year - 543 if year >= 2400 else year), month
-    if y is None or m is None or not (1 <= m <= 12) or not (1900 <= y <= 2200):
+    if y is not None and not (1900 <= y <= 2200):
+        raise HTTPException(400, "ปี/เดือนไม่ถูกต้อง")
+    if y is None or m is None or not (1 <= m <= 12):
         t = today_bkk()
         return t.year, t.month
     return y, m
@@ -34,7 +37,7 @@ def parse_ym(ym: str | None, year: int | None = None, month: int | None = None) 
 
 def parse_date(text: str | None, default: date | None = None) -> date:
     try:
-        return date.fromisoformat((text or "").strip())
+        return check_date(date.fromisoformat((text or "").strip()))
     except ValueError:
         if default is not None:
             return default

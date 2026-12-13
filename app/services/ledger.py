@@ -34,6 +34,7 @@ from app.models import (
     UsSplit,
 )
 from app.services import calc
+from app.timeutil import today_bkk
 
 UNCATEGORIZED = "ไม่ระบุหมวด"
 SHOP = calc.SHOP
@@ -246,7 +247,10 @@ def _month_metric(m: MonthReport, attr: str) -> int:
 
 # ---------------------------------------------------------------------------- accounts
 def _flows(db: Session, acct: Account, upto: dt.date) -> list[calc.DayMovement]:
-    """Daily movements of one account from its opening date up to ``upto`` (inclusive)."""
+    """Daily movements of one account from its opening date up to ``upto`` (inclusive).
+
+    SCB: statement rows only. Cash/other: Loyverse cash + counts (cash), own manual rows, and the mirror of
+    manual rows on other non-SCB accounts that name this one as counter account."""
     start = acct.opening_date or dt.date.min
 
     def mv(day: dt.date, amount: int) -> calc.DayMovement:
@@ -263,17 +267,22 @@ def _flows(db: Session, acct: Account, upto: dt.date) -> list[calc.DayMovement]:
             counts[c.date] = c.counted_satang
         out.extend(calc.DayMovement(d, 0, 0, v) for d, v in counts.items())
     if acct.kind == AccountKind.scb:
-        for r in db.scalars(select(BankTxn).where(BankTxn.account_id == acct.id)):
-            d = r.posted_at.date()
-            if start <= d <= upto:
-                out.append(mv(d, r.amount_satang))
+        # SCB moves come ONLY from the statement; manual account_txn rows on SCB (legacy/safety) are ignored.
+        for r in db.scalars(select(BankTxn).where(
+                BankTxn.account_id == acct.id,
+                BankTxn.posted_at >= dt.datetime.combine(start, dt.time.min),
+                BankTxn.posted_at < dt.datetime.combine(upto + dt.timedelta(days=1), dt.time.min))):
+            out.append(mv(r.posted_at.date(), r.amount_satang))
+        return out
     for t in db.scalars(select(AccountTxn).where(AccountTxn.account_id == acct.id,
                                                  AccountTxn.date >= start, AccountTxn.date <= upto)):
         out.append(mv(t.date, t.amount_satang))
-    if acct.kind != AccountKind.scb:  # counter side of a transfer; SCB side comes from the statement
-        for t in db.scalars(select(AccountTxn).where(AccountTxn.counter_account_id == acct.id,
-                                                     AccountTxn.date >= start, AccountTxn.date <= upto)):
-            out.append(mv(t.date, -t.amount_satang))
+    # counter side of a transfer (SCB side comes from the statement, so SCB-owned rows never mirror)
+    scb_ids = select(Account.id).where(Account.kind == AccountKind.scb)
+    for t in db.scalars(select(AccountTxn).where(AccountTxn.counter_account_id == acct.id,
+                                                 AccountTxn.account_id.not_in(scb_ids),
+                                                 AccountTxn.date >= start, AccountTxn.date <= upto)):
+        out.append(mv(t.date, -t.amount_satang))
     return out
 
 
@@ -302,7 +311,26 @@ def _account_report(db: Session, acct: Account, first: dt.date, last: dt.date) -
 
 
 # ---------------------------------------------------------------------------- month report
+def pt_key(name: str) -> str:
+    """Normalized PT worker name: stripped, inner whitespace collapsed, casefolded."""
+    return " ".join((name or "").split()).casefold()
+
+
+def pt_labels(entries: list[PtEntry]) -> dict[int, str]:
+    """entry id -> display name. Entries are grouped by normalized name; the label is the most recent
+    spelling (latest date, then highest id) of that group, whitespace-collapsed."""
+    latest: dict[str, tuple] = {}
+    for e in entries:
+        k = pt_key(e.worker_name)
+        cur = latest.get(k)
+        if cur is None or (e.date, e.id) >= cur[0]:
+            latest[k] = ((e.date, e.id), " ".join(e.worker_name.split()))
+    return {e.id: latest[pt_key(e.worker_name)][1] for e in entries}
+
+
 def month_report(db: Session, year_ad: int, month: int) -> MonthReport:
+    """Full report for one month. Payroll salary is charged only for months up to the current month
+    (Asia/Bangkok); a month starting after today shows no salary."""
     first, last = month_range(year_ad, month)
     year_be = year_ad + 543
     cfg = load_year_config(db, year_be)
@@ -393,13 +421,16 @@ def month_report(db: Session, year_ad: int, month: int) -> MonthReport:
     ids |= {pid for pid, v in cfg.salaries.items() if v}
     ids |= {k for k, v in {**shares_s, **shares_u}.items() if k != SHOP and v}
     ids |= {e.person_id for e in ot_entries}
-    pay_people = [calc.PayrollPerson(pid, names.get(pid, f"#{pid}"), cfg.salaries.get(pid, 0)) for pid in sorted(ids)]
-    pt_names = sorted({e.worker_name.strip() for e in pt_entries})
+    charge_salary = first <= today_bkk()  # months that start after today are not charged salary yet
+    pay_people = [calc.PayrollPerson(pid, names.get(pid, f"#{pid}"), cfg.salaries.get(pid, 0) if charge_salary else 0)
+                  for pid in sorted(ids)]
+    pt_label = pt_labels(pt_entries)
+    pt_names = sorted(set(pt_label.values()))
     pay_people += [calc.PayrollPerson(n, n, 0, True) for n in pt_names]
     payroll = calc.payroll(
         pay_people, shares_s, shares_u,
         [(e.person_id, e.amount_satang) for e in ot_entries],
-        [(e.worker_name.strip(), e.amount_satang) for e in pt_entries],
+        [(pt_label[e.id], e.amount_satang) for e in pt_entries],
     )
 
     # --- day rows
@@ -447,7 +478,10 @@ def month_report(db: Session, year_ad: int, month: int) -> MonthReport:
 
 
 def payroll_details(rep: MonthReport) -> dict:
-    """payroll line key -> list[DetailRow] of contributing entries (salary, surgery/US shares, OT, PT)."""
+    """payroll line key -> list[DetailRow] of contributing entries (salary, surgery/US shares, OT, PT).
+
+    Salary is charged for months up to and including the current month (Asia/Bangkok); a month that
+    starts after today carries no salary yet. PT workers are grouped by normalized name."""
     out: dict = {ln.key: [] for ln in rep.payroll.lines}
     for ln in rep.payroll.lines:
         if ln.salary:
@@ -467,8 +501,9 @@ def payroll_details(rep: MonthReport) -> dict:
     for e in rep.ot_entries:
         out[e.person_id].append(DetailRow(e.date, "ot", e.note or ("OT" if e.amount_satang >= 0 else "ลา/หัก"),
                                           e.amount_satang))
+    pt_label = pt_labels(rep.pt_entries)
     for e in rep.pt_entries:
-        out[e.worker_name.strip()].append(DetailRow(e.date, "pt", e.note or "PT", e.amount_satang))
+        out[pt_label[e.id]].append(DetailRow(e.date, "pt", e.note or "PT", e.amount_satang))
     for rows in out.values():
         rows.sort(key=lambda r: (r.date or dt.date.min, r.kind))
     return out

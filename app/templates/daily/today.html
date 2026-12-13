@@ -55,6 +55,9 @@
     <span><b>รวมจริง (actual)</b></span><span class="v"><b>{{ day.recon.actual|baht }}</b></span>
     <span><b>ส่วนต่าง (Diff)</b></span><span class="v"><b>{{ money(day.diff) if day.diff is not none else '—' }}</b></span>
   </div>
+  {% if can_edit %}<form method="post" action="/ops/loyverse/sync" class="inline" hx-boost="true">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="next" value="/today?date={{ d.isoformat() }}">
+    <button type="submit">ซิงค์ Loyverse ตอนนี้</button></form>{% endif %}
   {% if day.status == 'pending_statement' %}<p class="muted small">ยังไม่มี Mae Manee ของวันนี้ — รอนำเข้า statement วันถัดไป</p>{% endif %}
 </section>
 </div>

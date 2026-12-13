@@ -17,6 +17,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setenv("APP_SECRET_KEY", "test-secret-key-test-secret-key")
     monkeypatch.setenv("COOKIE_SECURE", "false")
     monkeypatch.setenv("APP_ENV", "dev")
+    monkeypatch.setenv("DISABLE_SCHEDULER", "1")
     application = create_app()
     yield application
     appdb.dispose()

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<h1>Audit log</h1>
+<form method="get" action="/audit" class="row-form boxed">
+  <label>ผู้ใช้
+    <select name="user_id"><option value="">ทั้งหมด</option>
+    {% for id, name in users.items() %}<option value="{{ id }}" {{ 'selected' if f_user == id }}>{{ name }}</option>{% endfor %}</select>
+  </label>
+  <label>รายการ (entity)
+    <select name="entity"><option value="">ทั้งหมด</option>
+    {% for e in entities %}<option value="{{ e }}" {{ 'selected' if f_entity == e }}>{{ e }}</option>{% endfor %}</select>
+  </label>
+  <label>ตั้งแต่ <input type="date" name="date_from" value="{{ date_from }}"></label>
+  <label>ถึง <input type="date" name="date_to" value="{{ date_to }}"></label>
+  <button type="submit">กรอง</button>
+</form>
+<p class="muted small">{{ total }} รายการ · หน้า {{ page }}/{{ pages }}</p>
+{% for e in entries %}
+<section class="card">
+  <p><b>{{ e.action }}</b> {{ e.entity }}{% if e.entity_id %} #{{ e.entity_id }}{% endif %} · {{ e.user }} · <span class="muted">{{ e.at }}</span></p>
+  {% if e.diff %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>ฟิลด์</th><th>ก่อน</th><th>หลัง</th></tr></thead>
+    <tbody>{% for r in e.diff %}
+      <tr {% if r.changed %}style="background:#fff8e1"{% endif %}><td>{{ r.key }}</td><td class="wrap">{{ r.before }}</td><td class="wrap">{{ r.after }}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+{% else %}<p class="muted">ไม่พบรายการ</p>{% endfor %}
+<div class="row-form">
+  {% set qs = "&user_id=" ~ (f_user if f_user else "") ~ "&entity=" ~ (f_entity|urlencode) ~ "&date_from=" ~ date_from ~ "&date_to=" ~ date_to %}
+  {% if page > 1 %}<a class="chip" href="/audit?page={{ page - 1 }}{{ qs }}">&lsaquo; ก่อนหน้า</a>{% endif %}
+  {% if page < pages %}<a class="chip" href="/audit?page={{ page + 1 }}{{ qs }}">ถัดไป &rsaquo;</a>{% endif %}
+</div>
+{% endblock %}

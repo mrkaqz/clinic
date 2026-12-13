@@ -60,6 +60,7 @@ def expenses_page(request: Request, ym: str | None = None, year: int | None = No
     rows = list(db.scalars(select(AccountTxn).where(AccountTxn.date.between(first, last))
                            .order_by(AccountTxn.date, AccountTxn.id)))
     accounts = list(db.scalars(select(Account).where(Account.active.is_(True)).order_by(Account.id)))
+    src_accounts = [a for a in accounts if a.kind != AccountKind.scb]  # SCB rows come from statements only
     acc_names = {a.id: a.name for a in db.scalars(select(Account))}
     cats = [c.name for c in db.scalars(select(ExpenseCategory).order_by(ExpenseCategory.sort, ExpenseCategory.id))]
     partners = list(db.scalars(select(Person).where(Person.is_partner.is_(True), Person.active.is_(True))
@@ -68,7 +69,7 @@ def expenses_page(request: Request, ym: str | None = None, year: int | None = No
     counts = list(db.scalars(select(CashCount).where(CashCount.date.between(first, last)).order_by(CashCount.date, CashCount.id)))
     sys_close = {d.day: d.closing for d in cash.days} if cash else {}
     return render(request, "daily/expenses.html", {
-        "title": "รายการเงิน", "p": period(db, y, m), "rep": rep, "rows": rows, "accounts": accounts,
+        "title": "รายการเงิน", "p": period(db, y, m), "rep": rep, "rows": rows, "accounts": accounts, "src_accounts": src_accounts,
         "acc_names": acc_names, "cats": cats, "partners": partners, "names": rep.names,
         "classes": CLASS_CHOICES, "c1": _unmatched_c1(db, first, last), "cash": cash, "counts": counts,
         "sys_close": sys_close, "default_date": first.isoformat(),
@@ -84,8 +85,11 @@ def _parse(db: Session, form, keep_txn_id: int | None = None) -> dict:
         account_id = int(form.get("account_id", ""))
     except ValueError:
         raise bad("กรุณาเลือกบัญชี")
-    if db.get(Account, account_id) is None:
+    acct = db.get(Account, account_id)
+    if acct is None:
         raise bad("ไม่พบบัญชี")
+    if acct.kind == AccountKind.scb:
+        raise bad("รายการของบัญชี SCB มาจาก statement เท่านั้น")
     try:
         amount = parse_baht(str(form.get("amount", "")))
     except ValueError as exc:
@@ -101,7 +105,7 @@ def _parse(db: Session, form, keep_txn_id: int | None = None) -> dict:
     direction = str(form.get("direction", "out"))
     if direction not in ("in", "out"):
         raise bad("ทิศทางไม่ถูกต้อง")
-    if cls in (TxnClass.refund, TxnClass.advance_dividend, TxnClass.internal) and direction != "out":
+    if cls in (TxnClass.refund, TxnClass.advance_dividend) and direction != "out":
         raise bad("ประเภทนี้ต้องเป็นเงินออก")
     category = str(form.get("category", "")).strip() or None
     person_id = counter = bank_txn_id = None
@@ -123,10 +127,14 @@ def _parse(db: Session, form, keep_txn_id: int | None = None) -> dict:
             counter = int(form.get("counter_account_id", ""))
         except ValueError:
             raise bad("กรุณาเลือกบัญชีปลายทาง")
-        if counter == account_id or db.get(Account, counter) is None:
+        counter_acct = db.get(Account, counter)
+        if counter == account_id or counter_acct is None:
             raise bad("บัญชีปลายทางไม่ถูกต้อง")
+        if direction == "in" and counter_acct.kind != AccountKind.scb:
+            # only a cash withdrawal from SCB may be keyed as money in (the SCB side comes from the statement)
+            raise bad("ประเภทนี้ต้องเป็นเงินออก")
         bt = str(form.get("bank_txn_id", "")).strip()
-        if bt:
+        if bt and direction == "out":
             try:
                 bank_txn_id = int(bt)
             except ValueError:

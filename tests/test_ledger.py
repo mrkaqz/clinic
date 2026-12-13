@@ -16,6 +16,12 @@ def D(day, month=8, year=2026):
     return dt.date(year, month, day)
 
 
+@pytest.fixture(autouse=True)
+def _far_future_today(monkeypatch):
+    """Salary is only charged up to the current month; pin 'today' so these synthetic months all count."""
+    monkeypatch.setattr(ledger, "today_bkk", lambda: dt.date(2030, 1, 1))
+
+
 @pytest.fixture
 def s(admin_client):
     with appdb.SessionLocal() as session:

@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from fastapi import Request
+from datetime import date
+
+from fastapi import HTTPException, Request
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import object_session
 
@@ -32,6 +34,10 @@ NAV: list[tuple[str, str, bool]] = [
     ("Dashboard", "/dashboard", False),
     ("Setup", "/setup", False),
     ("Users", "/users", True),
+    ("ปิดเดือน", "/close", True),
+    ("Audit", "/audit", True),
+    ("Backup", "/ops/backup", True),
+    ("Loyverse", "/ops/loyverse", True),
 ]
 
 
@@ -64,3 +70,47 @@ def render(request: Request, name: str, ctx: dict[str, Any] | None = None, statu
     }
     base.update(ctx or {})
     return templates.TemplateResponse(request, name, base, status_code=status_code)
+
+
+# ---------------------------------------------------------------- request guards / param clamps
+UNSAFE_BODY_METHODS = {"POST", "PUT", "PATCH"}
+
+
+def limit_body(max_bytes: int):
+    """Route dependency: reject oversize/unsized request bodies from the headers alone, BEFORE any
+    body parsing (auth's CSRF check may otherwise read the whole multipart form). Declare it first in
+    ``dependencies=[...]`` so it runs ahead of ``require_editor``."""
+
+    async def dep(request: Request) -> None:
+        if request.method not in UNSAFE_BODY_METHODS:
+            return
+        raw = request.headers.get("content-length")
+        if raw is None or not raw.strip():
+            raise HTTPException(411, "ต้องระบุขนาดข้อมูล (Content-Length)")
+        try:
+            size = int(raw)
+        except ValueError:
+            raise HTTPException(400, "Content-Length ไม่ถูกต้อง") from None
+        if size < 0:
+            raise HTTPException(400, "Content-Length ไม่ถูกต้อง")
+        if size > max_bytes:
+            raise HTTPException(413, f"ไฟล์ใหญ่เกิน {max_bytes // (1024 * 1024)} MB")
+
+    return dep
+
+
+def check_date(d: date) -> date:
+    """Dates outside 1900-2200 -> 400 (would overflow date arithmetic / break formatting)."""
+    if not (1900 <= d.year <= 2200):
+        raise HTTPException(400, "วันที่ไม่ถูกต้อง")
+    return d
+
+
+def year_be_param(year: int | None, default_be: int) -> int:
+    """Year query param (พ.ศ., or ค.ศ. when < 2400) -> พ.ศ. 2400-2700, else 400. None -> ``default_be``."""
+    if year is None or year == 0:
+        return default_be
+    y = year if year >= 2400 else year + 543
+    if not (2400 <= y <= 2700):
+        raise HTTPException(400, "ปีไม่ถูกต้อง")
+    return y

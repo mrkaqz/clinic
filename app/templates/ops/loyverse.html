@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Loyverse{% endblock %}
+{% block content %}
+<h1>Loyverse</h1>
+<section class="card">
+  <h2>สถานะซิงค์</h2>
+  {% if status %}
+    <p>ล่าสุด: {{ status.at_local }} — {% if status.ok %}<span class="badge">สำเร็จ</span>{% else %}<span class="badge warn">ผิดพลาด</span>{% endif %} {{ status.message }}</p>
+  {% else %}<p class="muted">ยังไม่เคยซิงค์</p>{% endif %}
+  <form method="post" action="/ops/loyverse/sync" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="/ops/loyverse">
+    <button class="primary" type="submit" {{ '' if token_set else 'disabled' }}>ซิงค์ตอนนี้</button>
+  </form>
+  <span class="muted small">ระบบซิงค์ย้อนหลัง 7 วันอัตโนมัติทุก 30 นาที</span>
+</section>
+<section class="card">
+  <h2>ตั้งค่า</h2>
+  <form method="post" action="/ops/loyverse/settings">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>API token
+      <input type="password" name="token" autocomplete="off" placeholder="{{ 'ตั้งค่าแล้ว (เว้นว่างเพื่อคงเดิม)' if token_set else 'ยังไม่ได้ตั้งค่า' }}">
+    </label>
+    {% if token_set %}<label class="check"><input type="checkbox" name="clear_token"> ล้าง token</label>{% endif %}
+    <h3>Payment type ที่นับเป็นเงินสด</h3>
+    {% if types_error %}<div class="flash error">{{ types_error }}</div>{% endif %}
+    {% if types %}
+      <input type="hidden" name="types_submitted" value="1">
+      {% for t in types %}
+      <label class="check"><input type="checkbox" name="cash_id" value="{{ t.id }}" {{ 'checked' if t.checked }}> {{ t.name }} <span class="muted small">({{ t.type }})</span></label><br>
+      {% endfor %}
+      {% if using_default %}<p class="muted small">ยังไม่ได้เลือกเอง — ใช้ชนิด CASH เป็นค่าเริ่มต้น</p>{% endif %}
+    {% elif token_set %}<p class="muted">โหลดรายการ payment type ไม่ได้</p>
+    {% else %}<p class="muted">ตั้งค่า token ก่อน แล้วรายการ payment type จะแสดงที่นี่</p>{% endif %}
+    <button class="primary" type="submit">บันทึก</button>
+  </form>
+</section>
+<section class="card">
+  <h2>ซิงค์ย้อนหลังตามช่วงวันที่</h2>
+  <p class="muted small">เดือนที่ปิดงวดแล้วจะไม่ถูกแก้ไข (เปิดเดือนก่อนหากต้องการ)</p>
+  <form method="post" action="/ops/loyverse/resync" class="row-form" hx-boost="true" hx-confirm="ซิงค์ย้อนหลังช่วงนี้ใหม่ ใช่หรือไม่?">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>ตั้งแต่ <input type="date" name="date_from" value="{{ default_from }}" required></label>
+    <label>ถึง <input type="date" name="date_to" value="{{ default_to }}" required></label>
+    <button type="submit" {{ '' if token_set else 'disabled' }}>ซิงค์ช่วงนี้</button>
+  </form>
+</section>
+{% endblock %}

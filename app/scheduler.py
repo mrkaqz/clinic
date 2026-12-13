@@ -1,0 +1,197 @@
+"""Background jobs (APScheduler, Asia/Bangkok): Loyverse sync, nightly DB backup, session purge."""
+from __future__ import annotations
+
+import gzip
+import logging
+import os
+import re
+import shutil
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from sqlalchemy import delete
+
+from app import db as appdb
+from app import settings_store
+from app.config import Settings
+from app.models import UserSession
+from app.services import jobstatus, loyverse
+from app.timeutil import now_bkk, utcnow
+
+log = logging.getLogger(__name__)
+
+BACKUP_RE = re.compile(r"^app-(\d{8})-(\d{4})\.db\.gz$")
+KEEP_NEWEST = 30
+
+_scheduler: BackgroundScheduler | None = None
+_settings: Settings | None = None
+
+
+def backups_dir(data_dir: Path) -> Path:
+    return data_dir / "backups"
+
+
+# ------------------------------------------------------------------ backup
+def after_backup(path: Path) -> None:
+    """Hook for off-site upload (OneDrive, later). Does nothing now."""
+
+
+def backup_timestamp(name: str) -> datetime | None:
+    m = BACKUP_RE.match(name)
+    if not m:
+        return None
+    try:
+        return datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M")
+    except ValueError:
+        return None
+
+
+def list_backups(data_dir: Path) -> list[Path]:
+    d = backups_dir(data_dir)
+    if not d.is_dir():
+        return []
+    files = [p for p in d.iterdir() if p.is_file() and backup_timestamp(p.name)]
+    return sorted(files, key=lambda p: p.name, reverse=True)
+
+
+def select_backups_to_delete(names: list[str], keep: int = KEEP_NEWEST) -> list[str]:
+    """Keep the newest ``keep`` backups plus the last backup of every calendar month (month-end copy)."""
+    stamped = sorted(((backup_timestamp(n), n) for n in names if backup_timestamp(n)), reverse=True)
+    keepers = {n for _t, n in stamped[:keep]}
+    seen_months: set[tuple[int, int]] = set()
+    for t, n in stamped:  # newest first -> first seen per month is that month's latest
+        ym = (t.year, t.month)
+        if ym not in seen_months:
+            seen_months.add(ym)
+            keepers.add(n)
+    return [n for _t, n in stamped if n not in keepers]
+
+
+def prune_backups(data_dir: Path, keep: int = KEEP_NEWEST) -> list[str]:
+    d = backups_dir(data_dir)
+    removed = []
+    for name in select_backups_to_delete([p.name for p in list_backups(data_dir)], keep):
+        try:
+            (d / name).unlink()
+            removed.append(name)
+        except OSError:
+            log.warning("could not delete old backup %s", name)
+    return removed
+
+
+def create_backup(data_dir: Path, now: datetime | None = None) -> Path:
+    """Online SQLite backup -> gzip in ``{data_dir}/backups``. Returns the final path."""
+    now = now or now_bkk().replace(tzinfo=None)
+    d = backups_dir(data_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    final = d / f"app-{now:%Y%m%d-%H%M}.db.gz"
+    raw = d / f".tmp-{os.getpid()}-{now:%Y%m%d%H%M%S}.db"
+    gz_tmp = final.with_name(final.name + ".tmp")
+    src = sqlite3.connect(str(data_dir / "app.db"), timeout=30)
+    try:
+        dst = sqlite3.connect(str(raw))
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+    finally:
+        src.close()
+    try:
+        with open(raw, "rb") as fin, gzip.open(gz_tmp, "wb", compresslevel=6) as fout:
+            shutil.copyfileobj(fin, fout)
+        os.replace(gz_tmp, final)
+    finally:
+        raw.unlink(missing_ok=True)
+        gz_tmp.unlink(missing_ok=True)
+    return final
+
+
+def run_backup_now(settings: Settings | None = None) -> Path:
+    """Create a backup, prune old ones, record status. Raises on failure (status recorded first)."""
+    s = settings or _settings
+    if s is None:
+        raise RuntimeError("scheduler settings not configured")
+    try:
+        path = create_backup(s.data_dir)
+        prune_backups(s.data_dir)
+        after_backup(path)
+    except Exception as exc:
+        log.exception("backup failed")
+        _record(s, "backup", False, f"{type(exc).__name__}: {exc}")
+        raise
+    _record(s, "backup", True, f"{path.name} ({path.stat().st_size:,} bytes)")
+    return path
+
+
+# ------------------------------------------------------------------ jobs
+def _record(s: Settings, job: str, ok: bool, message: str) -> None:
+    try:
+        with appdb.SessionLocal() as db:
+            jobstatus.record(db, job, ok, message, s.secret_key)
+    except Exception:
+        log.exception("could not record status for %s", job)
+
+
+def job_loyverse(s: Settings) -> None:
+    try:
+        with appdb.SessionLocal() as db:
+            if not settings_store.is_set(db, loyverse.TOKEN_KEY):
+                return
+            loyverse.sync(db, s.secret_key, days=7)  # records its own status
+    except loyverse.LoyverseError as exc:
+        log.warning("loyverse sync: %s", exc)
+    except Exception:
+        log.exception("loyverse job crashed")
+
+
+def job_backup(s: Settings) -> None:
+    try:
+        run_backup_now(s)
+    except Exception:
+        pass  # already logged + recorded
+
+
+def purge_sessions() -> int:
+    with appdb.SessionLocal() as db:
+        res = db.execute(delete(UserSession).where(UserSession.expires_at < utcnow()))
+        db.commit()
+        return res.rowcount or 0
+
+
+def job_purge(s: Settings) -> None:
+    try:
+        n = purge_sessions()
+        _record(s, "purge_sessions", True, f"ลบ session หมดอายุ {n} รายการ")
+    except Exception as exc:
+        log.exception("session purge failed")
+        _record(s, "purge_sessions", False, f"{type(exc).__name__}: {exc}")
+
+
+# ------------------------------------------------------------------ lifecycle
+def start(settings: Settings) -> BackgroundScheduler | None:
+    """Start the scheduler unless DISABLE_SCHEDULER=1."""
+    global _scheduler, _settings
+    _settings = settings
+    if os.environ.get("DISABLE_SCHEDULER", "").strip() in ("1", "true", "yes"):
+        return None
+    if _scheduler is not None:
+        return _scheduler
+    sch = BackgroundScheduler(timezone="Asia/Bangkok")
+    sch.add_job(job_loyverse, "interval", minutes=30, args=[settings], id="loyverse", max_instances=1,
+                coalesce=True, misfire_grace_time=600)
+    sch.add_job(job_backup, "cron", hour=2, minute=30, args=[settings], id="backup", max_instances=1,
+                coalesce=True, misfire_grace_time=3600)
+    sch.add_job(job_purge, "cron", hour=3, minute=0, args=[settings], id="purge_sessions", max_instances=1,
+                coalesce=True, misfire_grace_time=3600)
+    sch.start()
+    _scheduler = sch
+    return sch
+
+
+def stop() -> None:
+    global _scheduler
+    if _scheduler is not None:
+        _scheduler.shutdown(wait=False)
+        _scheduler = None

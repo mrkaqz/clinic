@@ -20,6 +20,7 @@ from app.models import (
     ClassifyRule,
     ExpenseCategory,
     Person,
+    Role,
     RuleDirection,
     RuleField,
     StatementImport,
@@ -29,7 +30,7 @@ from app.models import (
 )
 from app.services import statement_import as svc
 from app.services.scb_parser import StatementError, StatementPasswordError
-from app.web import render
+from app.web import limit_body, render
 
 router = APIRouter(prefix="/statements")
 
@@ -89,7 +90,12 @@ def _opt_int(v) -> int | None:
 
 def _opt_date(v) -> date | None:
     s = str(v or "").strip()
-    return date.fromisoformat(s) if s else None
+    if not s:
+        return None
+    d = date.fromisoformat(s)
+    if not (1900 <= d.year <= 2200):
+        raise ValueError("date out of range")
+    return d
 
 
 # ====================================================================== index / upload
@@ -118,40 +124,42 @@ def index(request: Request, db: Session = Depends(get_db), user: User = Depends(
     return _index(request, db)
 
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(limit_body(MAX_UPLOAD + 64 * 1024))])
 async def upload(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_editor)):
-    try:
-        if int(request.headers.get("content-length") or 0) > MAX_UPLOAD + 64 * 1024:
-            return _index(request, db, 400, f"ไฟล์ใหญ่เกิน {MAX_UPLOAD // (1024 * 1024)} MB")
-    except ValueError:
-        pass
+    # limit_body runs first (Content-Length checked before the body is parsed); the envelope allowance
+    # is 64 KB on top of the 10 MB file limit enforced below.
+    htmx = bool(request.headers.get("hx-request"))
+
+    def fail(status: int, msg: str):  # htmx does not swap 4xx bodies, so answer 200 to HX requests
+        return _index(request, db, 200 if htmx else status, msg)
+
     form = await request.form()
     password = str(form.get("password") or "") or None
     upload_file = form.get("file")
     try:
         account_id = int(str(form.get("account_id") or ""))
     except ValueError:
-        return _index(request, db, 400, "กรุณาเลือกบัญชี SCB")
+        return fail(400, "กรุณาเลือกบัญชี SCB")
     if upload_file is None or not hasattr(upload_file, "read"):
-        return _index(request, db, 400, "กรุณาเลือกไฟล์ PDF")
+        return fail(400, "กรุณาเลือกไฟล์ PDF")
     data = await upload_file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
-        return _index(request, db, 400, f"ไฟล์ใหญ่เกิน {MAX_UPLOAD // (1024 * 1024)} MB")
+        return fail(400, f"ไฟล์ใหญ่เกิน {MAX_UPLOAD // (1024 * 1024)} MB")
     if not data.startswith(b"%PDF-"):
-        return _index(request, db, 400, "ไฟล์ต้องเป็น PDF เท่านั้น")
+        return fail(400, "ไฟล์ต้องเป็น PDF เท่านั้น")
 
     try:
         result = svc.import_statement(db, account_id, upload_file.filename or "statement.pdf", data, password, user)
         db.commit()
     except StatementPasswordError as exc:
         db.rollback()
-        return _index(request, db, 400, str(exc))
+        return fail(400, str(exc))
     except StatementError as exc:
         db.rollback()
-        return _index(request, db, 400, f"นำเข้าไม่สำเร็จ: {exc}")
+        return fail(400, f"นำเข้าไม่สำเร็จ: {exc}")
     except HTTPException as exc:  # closed month
         db.rollback()
-        return _index(request, db, 403, f"นำเข้าไม่สำเร็จ: {exc.detail}")
+        return fail(403, f"นำเข้าไม่สำเร็จ: {exc.detail}")
     finally:
         password = None
 
@@ -263,7 +271,7 @@ async def txn_save(txn_id: int, request: Request, db: Session = Depends(get_db),
         applied = svc.reclassify(
             db, txn_id, str(form.get("txn_class") or ""), str(form.get("category") or ""),
             _opt_int(form.get("person_id")), _opt_date(form.get("attributed_date")), user,
-            save_rule=form.get("save_rule") == "on",
+            save_rule=form.get("save_rule") == "on" and user.role == Role.admin,
         )
         db.commit()
     except HTTPException as exc:

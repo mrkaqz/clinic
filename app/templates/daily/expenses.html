@@ -4,7 +4,7 @@
 {% block content %}
 <h1>รายการเงิน (บันทึกเอง) — {{ p.month_name }} {{ p.year_be }}</h1>
 {{ month_bar("/expenses", p) }}
-<p class="muted small">รายจ่ายจาก statement SCB นำเข้าที่หน้า Statement — หน้านี้สำหรับรายการเงินสด/ธนาคารอื่น/โอนเงินสดฝากธนาคาร เงินฝากเข้า SCB ไม่ต้องคีย์ฝั่ง SCB (มาจาก statement)</p>
+<p class="muted small">รายจ่ายจาก statement SCB นำเข้าที่หน้า Statement — หน้านี้สำหรับรายการเงินสด/ธนาคารอื่น/โอนเงินสดฝากธนาคาร ฝากเข้า SCB: เลือกบัญชีเงินสด + โอนระหว่างบัญชี + เงินออก + ปลายทาง SCB / ถอนจาก SCB: เงินสด + โอนระหว่างบัญชี + เงินเข้า + ปลายทาง SCB (ฝั่ง SCB มาจาก statement ไม่ต้องคีย์)</p>
 {% if can_edit %}
 <section class="card">
   <h2>เพิ่มรายการ</h2>

@@ -10,7 +10,7 @@ from app.models import User
 from app.routers._common import parse_ym, period, year_choices
 from app.services import calc, ledger
 from app.timeutil import today_bkk
-from app.web import render
+from app.web import render, year_be_param
 
 router = APIRouter()
 
@@ -37,7 +37,7 @@ def summary_page(request: Request, ym: str | None = None, year: int | None = Non
 def dividends_page(request: Request, year: int | None = None, q: int | None = None,
                    db: Session = Depends(get_db), user: User = Depends(auth.require_user)):
     t = today_bkk()
-    year_be = year if year and year >= 2400 else (year + 543 if year else t.year + 543)
+    year_be = year_be_param(year, t.year + 543)
     q = q if q in (1, 2, 3, 4) else calc.quarter_of(t.month) if year is None else 1
     qr = ledger.quarter_report(db, year_be - 543, q)
     return render(request, "daily/dividends.html", {
@@ -49,7 +49,7 @@ def dividends_page(request: Request, year: int | None = None, q: int | None = No
 @router.get("/yearly")
 def yearly_page(request: Request, year: int | None = None, db: Session = Depends(get_db),
                 user: User = Depends(auth.require_user)):
-    year_be = year if year and year >= 2400 else (year + 543 if year else today_bkk().year + 543)
+    year_be = year_be_param(year, today_bkk().year + 543)
     yr = ledger.year_report(db, year_be)
     return render(request, "daily/yearly.html", {
         "title": "รายปี", "yr": yr, "year_be": year_be, "years": year_choices(db, year_be),

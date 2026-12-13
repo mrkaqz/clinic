@@ -1,5 +1,5 @@
 {# fields for an account_txn form; `t` is the existing row or none #}
-<label>บัญชี <select name="account_id">{% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if t and t.account_id == a.id }}>{{ a.name }}</option>{% endfor %}</select></label>
+<label>บัญชี <select name="account_id">{% for a in src_accounts %}<option value="{{ a.id }}" {{ 'selected' if t and t.account_id == a.id }}>{{ a.name }}</option>{% endfor %}</select></label>
 <label>วันที่ <input type="date" name="date" value="{{ t.date.isoformat() if t else default_date }}" required></label>
 <label>เข้า/ออก <select name="direction"><option value="out" {{ 'selected' if not t or t.amount_satang < 0 }}>เงินออก</option><option value="in" {{ 'selected' if t and t.amount_satang > 0 }}>เงินเข้า</option></select></label>
 <label>จำนวน (บาท) <input name="amount" value="{{ (t.amount_satang|abs)|baht_plain if t else '' }}" inputmode="decimal" required></label>

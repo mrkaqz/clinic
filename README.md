@@ -35,6 +35,10 @@ docker compose up -d
 
 Cloudflare Tunnel: point the public hostname at `http://<host>:8000`.
 
+Note: `TRUSTED_PROXY_IPS` defaults to trusting private LAN ranges (10/8, 172.16/12, 192.168/16, loopback); if your LAN is not trusted, set it to just the cloudflared host IP.
+
+After first setup, set the SCB account's opening balance in Setup to the statement's brought-forward balance on the start date.
+
 ## First admin
 
 Open the site. With no users yet it redirects to `/setup-first-admin`; enter `SETUP_TOKEN` and create the Admin account there (the page disappears afterwards). Without `SETUP_TOKEN` set, the page refuses in production. After the admin exists you can remove `SETUP_TOKEN` from the environment. Then add other users under Users.
