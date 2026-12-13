@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}สร้างผู้ดูแลระบบคนแรก{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>สร้างผู้ดูแลระบบคนแรก</h1>
+  <p class="muted">ยังไม่มีผู้ใช้ในระบบ กรุณาสร้างบัญชี Admin (หน้านี้จะใช้ได้เพียงครั้งเดียว)</p>
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="/setup-first-admin">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>ชื่อผู้ใช้
+      <input name="username" value="{{ username|default('') }}" autocomplete="username" required maxlength="64">
+    </label>
+    <label>รหัสผ่าน (อย่างน้อย 8 ตัวอักษร)
+      <input type="password" name="password" autocomplete="new-password" required minlength="8">
+    </label>
+    <label>ยืนยันรหัสผ่าน
+      <input type="password" name="password2" autocomplete="new-password" required minlength="8">
+    </label>
+    <button type="submit" class="primary">สร้างบัญชี Admin</button>
+  </form>
+</section>
+{% endblock %}

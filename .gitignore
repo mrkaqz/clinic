@@ -1,0 +1,10 @@
+tests/fixtures/*.pdf
+data/
+__pycache__/
+.venv/
+*.db
+.env
+SPEC.md
+CLAUDE.md
+tests/fixtures/aug2569.json
+*.xlsx

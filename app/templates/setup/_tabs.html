@@ -1,0 +1,6 @@
+<nav class="tabs" aria-label="Setup">
+  {% for key, label, href, admin_only in tabs %}
+    {% if not admin_only or is_admin %}<a href="{{ href }}" class="{{ 'active' if tab == key }}">{{ label }}</a>{% endif %}
+  {% endfor %}
+</nav>
+{% if not is_admin %}<p class="muted small">คุณมีสิทธิ์ดูอย่างเดียว — เฉพาะ Admin เท่านั้นที่แก้ไขการตั้งค่าได้</p>{% endif %}

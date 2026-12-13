@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ title|default("บัญชีร้าน") }}{% endblock %} · ทรายมูลสัตวแพทย์</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+</head>
+<body{% if user %} hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'{% endif %}>
+{% if user %}
+<header class="topbar">
+  <a class="brand" href="/">ทรายมูลสัตวแพทย์</a>
+  <nav class="nav" aria-label="เมนูหลัก">
+    {% for label, path, admin_only in nav %}
+      {% if not admin_only or is_admin %}
+      <a href="{{ path }}" class="{{ 'active' if current_path == path or current_path.startswith(path ~ '/') else '' }}">{{ label }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  <div class="userbox">
+    <a href="/account/password">{{ user.username }} ({{ user.role.value }})</a>
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="link">ออกจากระบบ</button>
+    </form>
+  </div>
+</header>
+{% endif %}
+<main class="container">
+  {% if flash %}<div class="flash {{ flash.kind }}" role="status">{{ flash.message }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

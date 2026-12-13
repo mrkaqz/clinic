@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Setup · หมวดรายจ่าย{% endblock %}
+{% block content %}
+<h1>Setup</h1>
+{% include "setup/_tabs.html" %}
+<section class="card">
+  <h2>หมวดรายจ่าย</h2>
+  {% for c in categories %}
+    {% if is_admin %}
+    <div class="row-form boxed">
+      <form method="post" action="/setup/categories/{{ c.id }}" class="row-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input name="name" value="{{ c.name }}" required maxlength="100" aria-label="ชื่อหมวด">
+        <input name="sort" value="{{ c.sort }}" inputmode="numeric" size="3" aria-label="ลำดับ">
+        <button type="submit">บันทึก</button>
+      </form>
+      <form method="post" action="/setup/categories/{{ c.id }}/delete" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="danger">ลบ</button>
+      </form>
+    </div>
+    {% else %}
+    <p>{{ c.sort }}. {{ c.name }}</p>
+    {% endif %}
+  {% else %}
+    <p class="muted">ยังไม่มีหมวด</p>
+  {% endfor %}
+</section>
+{% if is_admin %}
+<section class="card">
+  <h2>เพิ่มหมวด</h2>
+  <form method="post" action="/setup/categories" class="row-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input name="name" placeholder="ชื่อหมวด" required maxlength="100" aria-label="ชื่อหมวด">
+    <input name="sort" placeholder="ลำดับ" inputmode="numeric" size="3" aria-label="ลำดับ">
+    <button class="primary" type="submit">เพิ่ม</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

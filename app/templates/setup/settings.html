@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Setup · เชื่อมต่อ{% endblock %}
+{% block content %}
+<h1>Setup</h1>
+{% include "setup/_tabs.html" %}
+<section class="card">
+  <h2>การเชื่อมต่อ (Loyverse / OneDrive)</h2>
+  <p class="muted small">ค่าลับจะไม่แสดงกลับมา เว้นว่างไว้หากไม่ต้องการเปลี่ยน</p>
+  <form method="post" action="/setup/settings">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for r in rows %}
+      <label>{{ r.label }}
+        {% if r.secret %}
+          <input type="password" name="{{ r.key }}" autocomplete="off" placeholder="{{ 'ตั้งค่าแล้ว' if r.configured else 'ยังไม่ได้ตั้งค่า' }}">
+          {% if r.configured %}<span class="check"><input type="checkbox" name="clear_{{ r.key }}"> ล้างค่าที่ตั้งไว้</span>{% endif %}
+        {% else %}
+          <input name="{{ r.key }}" value="{{ r.value }}" autocomplete="off">
+        {% endif %}
+        <span class="muted small">{{ r.help }}</span>
+      </label>
+    {% endfor %}
+    <button class="primary" type="submit">บันทึก</button>
+  </form>
+</section>
+{% endblock %}

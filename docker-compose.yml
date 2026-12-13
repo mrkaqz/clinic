@@ -1,0 +1,16 @@
+services:
+  app:
+    image: ghcr.io/mrkaqz/clinic:latest
+    # build: .   # alternative: build locally instead of pulling the image
+    container_name: saimoon-finance
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+    environment:
+      APP_ENV: prod
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?set APP_SECRET_KEY}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      COOKIE_SECURE: "true"
+      TZ: Asia/Bangkok

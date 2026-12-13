@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}ข้อผิดพลาด {{ code }}{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>{{ code }}</h1>
+  <p>{{ detail }}</p>
+  <p><a href="/">กลับหน้าหลัก</a></p>
+</section>
+{% endblock %}

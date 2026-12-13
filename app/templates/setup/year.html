@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Setup · รายปี{% endblock %}
+{% block content %}
+<h1>Setup</h1>
+{% include "setup/_tabs.html" %}
+{% macro sumline(label, value) %}<p class="muted small">รวม{{ label }}: <strong>{{ value }}%</strong> (ต้องเท่ากับ 100%)</p>{% endmacro %}
+<section class="card">
+  <h2>ปี พ.ศ.</h2>
+  <p>
+    {% for y in years %}<a class="chip {{ 'active' if y == year }}" href="/setup/year?year={{ y }}">{{ y }}</a>{% else %}<span class="muted">ยังไม่มีปี</span>{% endfor %}
+  </p>
+  {% if is_admin %}
+  <form method="post" action="/setup/year/new" class="row-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>ปีใหม่ (พ.ศ.) <input name="year_be" value="{{ next_year }}" inputmode="numeric" size="6"></label>
+    <button type="submit">สร้างปีใหม่จากปีก่อน</button>
+  </form>
+  {% endif %}
+</section>
+{% if errors %}<div class="flash error" role="alert">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+{% if year %}
+<fieldset class="card" {{ '' if is_admin else 'disabled' }}>
+  <h2>เงินเดือน {{ year }} (บาท/เดือน)</h2>
+  <form method="post" action="/setup/year/{{ year }}/salaries" class="row-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for p in eligible %}<label>{{ p.display_name }} <input name="salary_{{ p.id }}" value="{{ vals['salary_' ~ p.id] }}" inputmode="decimal"></label>{% endfor %}
+    {% if is_admin %}<button class="primary" type="submit">บันทึก</button>{% endif %}
+  </form>
+</fieldset>
+<fieldset class="card" {{ '' if is_admin else 'disabled' }}>
+  <h2>สัดส่วนหุ้นส่วน (%)</h2>
+  <form method="post" action="/setup/year/{{ year }}/partners" class="row-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for p in partners %}<label>{{ p.display_name }} <input name="partner_{{ p.id }}" value="{{ vals['partner_' ~ p.id] }}" inputmode="decimal"></label>{% endfor %}
+    {% if is_admin %}<button class="primary" type="submit">บันทึก</button>{% endif %}
+  </form>
+  {{ sumline("", sums.partner) }}
+</fieldset>
+<fieldset class="card" {{ '' if is_admin else 'disabled' }}>
+  <h2>ส่วนแบ่งค่าผ่าตัด (%) แยกตามหมอผ่า</h2>
+  <form method="post" action="/setup/year/{{ year }}/surgery">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% for op in doctors %}
+    <div class="boxed">
+      <h3>{{ op.display_name }} ผ่า</h3>
+      <div class="row-form">
+        <label>ร้าน <input name="surg_{{ op.id }}_shop" value="{{ vals['surg_' ~ op.id ~ '_shop'] }}" inputmode="decimal"></label>
+        {% for p in eligible %}<label>{{ p.display_name }} <input name="surg_{{ op.id }}_{{ p.id }}" value="{{ vals['surg_' ~ op.id ~ '_' ~ p.id] }}" inputmode="decimal"></label>{% endfor %}
+      </div>
+      {{ sumline("", sums['surg_' ~ op.id]) }}
+    </div>
+    {% endfor %}
+    {% if is_admin %}<button class="primary" type="submit">บันทึก</button>{% endif %}
+  </form>
+</fieldset>
+<fieldset class="card" {{ '' if is_admin else 'disabled' }}>
+  <h2>ส่วนแบ่ง Ultrasound (%)</h2>
+  <form method="post" action="/setup/year/{{ year }}/us" class="row-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>ร้าน <input name="us_shop" value="{{ vals['us_shop'] }}" inputmode="decimal"></label>
+    {% for p in eligible %}<label>{{ p.display_name }} <input name="us_{{ p.id }}" value="{{ vals['us_' ~ p.id] }}" inputmode="decimal"></label>{% endfor %}
+    {% if is_admin %}<button class="primary" type="submit">บันทึก</button>{% endif %}
+  </form>
+  {{ sumline("", sums.us) }}
+</fieldset>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}เข้าสู่ระบบ{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>เข้าสู่ระบบ</h1>
+  {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="/login">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next|default('/') }}">
+    <label>ชื่อผู้ใช้
+      <input name="username" value="{{ username|default('') }}" autocomplete="username" autofocus required>
+    </label>
+    <label>รหัสผ่าน
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <button type="submit" class="primary">เข้าสู่ระบบ</button>
+  </form>
+</section>
+{% endblock %}
