@@ -74,3 +74,16 @@ def period(db: Session, year_ad: int, month: int) -> dict:
 def back(db: Session, request: Request, url: str, message: str, kind: str = "ok"):
     auth.set_flash(db, request.state.session, message, kind)
     return RedirectResponse(url, status_code=303)
+
+
+def parse_year_month(year: int | None, month: int | None) -> tuple[int, int]:
+    """Strict (year พ.ศ./ค.ศ., month) query params -> (year_ad, month); out of range -> 400. Missing -> today."""
+    from app.web import year_be_param
+
+    t = today_bkk()
+    year_be = year_be_param(year, t.year + 543)
+    if month is None:
+        month = t.month
+    if not 1 <= month <= 12:
+        raise HTTPException(400, "เดือนไม่ถูกต้อง")
+    return year_be - 543, month

@@ -1,0 +1,27 @@
+{% extends "export/_pdf_base.html" %}
+{% from "export/_m.html" import m %}
+{% block title %}ปันผลไตรมาส {{ qr.quarter }} ปี {{ qr.year_be }}{% endblock %}
+{% block body %}
+<h1>ปันผลไตรมาส {{ qr.quarter }} ปี {{ qr.year_be }}</h1>
+{% for w in qr.warnings %}<div class="warn">คำเตือน: {{ w }}</div>{% endfor %}
+<h2>กำไรรายเดือน</h2>
+<table class="kv"><tbody>
+{% for mo, v in qr.months %}<tr><td>{{ months[mo-1] }}</td><td class="num">{{ m(v) }}</td></tr>{% endfor %}
+<tr class="total"><td>รวมไตรมาส</td><td class="num">{{ m(qr.profit) }}</td></tr>
+{% if qr.dividends %}<tr><td>กองปันผล (ไม่นำขาดทุนมาหัก)</td><td class="num">{{ qr.dividends.pool|baht }}</td></tr>{% endif %}
+</tbody></table>
+{% if qr.dividends %}
+<h2>ปันผลต่อหุ้นส่วน</h2>
+<table>
+<thead><tr><th>หุ้นส่วน</th><th class="num">%</th><th class="num">ส่วนแบ่ง</th><th class="num">เบิกล่วงหน้า</th><th class="num">คงจ่าย</th><th></th></tr></thead>
+<tbody>{% for ln in qr.dividends.lines %}
+<tr><td>{{ qr.names.get(ln.person, ln.person) }}</td><td class="num">{{ ln.bp|pct }}%</td><td class="num">{{ ln.share|baht }}</td><td class="num">{{ ln.advance|baht }}</td><td class="num"><b>{{ m(ln.payable) }}</b></td><td>{{ 'เบิกเกิน' if ln.overdrawn }}</td></tr>
+{% endfor %}</tbody></table>
+{% endif %}
+<h2>รายการเบิกล่วงหน้า</h2>
+<table>
+<thead><tr><th>วันที่</th><th>หุ้นส่วน</th><th class="num">จำนวน</th><th>ที่มา</th><th>หมายเหตุ</th></tr></thead>
+<tbody>{% for a in qr.advances %}
+<tr><td>{{ a.date|thaidate }}</td><td>{{ a.name }}</td><td class="num">{{ a.amount|baht }}</td><td>{{ 'statement' if a.source == 'bank' else 'บันทึกเอง' }}</td><td>{{ a.note or '' }}</td></tr>
+{% else %}<tr><td colspan="5">ไม่มีรายการ</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

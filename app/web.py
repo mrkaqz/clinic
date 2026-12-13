@@ -37,6 +37,7 @@ NAV: list[tuple[str, str, bool]] = [
     ("ปิดเดือน", "/close", True),
     ("Audit", "/audit", True),
     ("Backup", "/ops/backup", True),
+    ("OneDrive", "/ops/onedrive", True),
     ("Loyverse", "/ops/loyverse", True),
 ]
 

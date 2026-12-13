@@ -15,6 +15,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button class="primary" type="submit">Backup ตอนนี้</button>
   </form>
+  <p class="muted small">สำรองนอกสถานที่ไป OneDrive: <a href="/ops/onedrive">ตั้งค่า OneDrive</a></p>
 </section>
 <section class="card table-wrap">
   <h2>ไฟล์สำรองในเครื่อง</h2>
@@ -24,9 +25,16 @@
     {% for b in backups %}
     <tr><td data-label="ไฟล์">{{ b.name }}</td><td data-label="วันที่">{{ b.when }}</td>
       <td class="num" data-label="ขนาด">{{ "{:,.1f}".format(b.size / 1024) }} KB</td>
-      <td><a href="/ops/backup/download/{{ b.name }}">ดาวน์โหลด</a></td></tr>
+      <td><a href="/ops/backup/download/{{ b.name }}">ดาวน์โหลด</a>
+        <form method="post" action="/ops/backup/restore" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="name" value="{{ b.name }}">
+          <input type="text" name="confirm" placeholder="พิมพ์ RESTORE" size="10" autocomplete="off" required>
+          <button type="submit">Restore</button>
+        </form></td></tr>
     {% else %}<tr><td colspan="4" class="muted">ยังไม่มีไฟล์สำรอง</td></tr>{% endfor %}
     </tbody>
   </table>
+  <p class="muted small">Restore จะแทนที่ฐานข้อมูลปัจจุบัน (สำรองเป็น pre-restore-*.db.gz ก่อน) และทุกคนต้องเข้าสู่ระบบใหม่</p>
 </section>
 {% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard — {{ p.month_name }} {{ p.year_be }}</h1>
+{% set pp = p.prev.split('-') %}{% set nn = p.next.split('-') %}
+<form method="get" action="/dashboard" class="row-form period boxed">
+  <a class="chip" href="/dashboard?year={{ pp[0] }}&amp;month={{ pp[1]|int }}">&lsaquo; เดือนก่อน</a>
+  <label>ปี (พ.ศ.)
+    <select name="year">{% for y in p.years %}<option value="{{ y }}" {{ 'selected' if y == p.year_be }}>{{ y }}</option>{% endfor %}</select>
+  </label>
+  <label>เดือน
+    <select name="month">{% for n in p.months %}<option value="{{ loop.index }}" {{ 'selected' if loop.index == p.month }}>{{ n }}</option>{% endfor %}</select>
+  </label>
+  <button type="submit">ดู</button>
+  <a class="chip" href="/dashboard?year={{ nn[0] }}&amp;month={{ nn[1]|int }}">เดือนถัดไป &rsaquo;</a>
+</form>
+<p class="export-links">ดาวน์โหลด:
+  <a class="chip" href="/export/month.pdf?year={{ p.year_be }}&amp;month={{ p.month }}">PDF เดือน</a>
+  <a class="chip" href="/export/month.xlsx?year={{ p.year_be }}&amp;month={{ p.month }}">Excel เดือน</a>
+  <a class="chip" href="/export/year.xlsx?year={{ p.year_be }}">Excel รายปี</a>
+</p>
+{% for w in warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
+<section class="kpis" aria-label="ตัวเลขสำคัญ">
+  {% for k in kpis %}
+  <div class="tile"><div class="tile-label">{{ k.label }}</div><div class="tile-value {{ 'neg' if k.neg }}">{{ k.value }}</div><div class="tile-unit">บาท</div></div>
+  {% endfor %}
+</section>
+<div class="grid2">
+  <section class="card"><h2>รายวัน: ยอดที่คีย์ เทียบ ยอดจริง</h2>
+    <div class="chart-box"><canvas id="ch-daily" role="img" aria-label="กราฟเส้นเปรียบเทียบยอดที่คีย์กับยอดจริงรายวัน"></canvas></div></section>
+  <section class="card"><h2>สัดส่วนรายได้</h2>
+    <div class="chart-box"><canvas id="ch-mix" role="img" aria-label="กราฟโดนัทสัดส่วนรายได้ รักษา ผ่าตัด และอัลตราซาวนด์"></canvas></div></section>
+  <section class="card"><h2>รายจ่ายตามหมวด</h2>
+    <div class="chart-box"><canvas id="ch-exp" role="img" aria-label="กราฟแท่งรายจ่ายตามหมวด"></canvas></div></section>
+  <section class="card"><h2>แนวโน้ม 12 เดือน (เทียบปีก่อน)</h2>
+    <div class="chart-box"><canvas id="ch-trend" role="img" aria-label="กราฟเส้นรายได้และกำไรรายเดือนเทียบกับปีก่อน"></canvas></div></section>
+  <section class="card"><h2>ปันผลรายไตรมาสต่อหุ้นส่วน</h2>
+    <div class="chart-box"><canvas id="ch-div" role="img" aria-label="กราฟแท่งซ้อนปันผลรายไตรมาสต่อหุ้นส่วน"></canvas></div></section>
+</div>
+<p class="muted" id="chart-fallback" hidden>ไม่สามารถโหลดกราฟได้</p>
+<script type="application/json" id="dash-data">{{ data|tojson }}</script>
+<script src="/static/vendor/chart.umd.min.js" defer></script>
+<script src="/static/dashboard.js" defer></script>
+{% endblock %}

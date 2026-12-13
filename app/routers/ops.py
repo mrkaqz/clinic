@@ -1,12 +1,14 @@
 """Operations router: Loyverse settings/sync, month close, audit log, local backups."""
 from __future__ import annotations
 
+import importlib
 import json
+import logging
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -16,10 +18,11 @@ from app.db import get_db
 from app.formatting import THAI_MONTHS_FULL
 from app.models import AuditLog, MonthClose, User
 from app.routers._common import back
-from app.services import jobstatus, ledger, loyverse, snapshot
+from app.services import jobstatus, ledger, loyverse, onedrive, restore, snapshot
 from app.timeutil import BKK, today_bkk
 from app.web import render
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -180,6 +183,9 @@ def close_month(year_be: int, month: int, request: Request, db: Session = Depend
     db.commit()
     msg = f"ปิดเดือน {THAI_MONTHS_FULL[month - 1]} {year_be} แล้ว"
     warn = []
+    exp_warn = _generate_and_upload_exports(request, db, year_be, year_ad, month)
+    if exp_warn:
+        warn.append(exp_warn)
     if rep.unclassified_count:
         warn.append(f"ยังมี statement ไม่จัดหมวด {rep.unclassified_count} รายการ")
     if rep.pending_days:
@@ -187,6 +193,30 @@ def close_month(year_be: int, month: int, request: Request, db: Session = Depend
     if warn:
         msg += " (คำเตือน: " + ", ".join(warn) + ")"
     return back(db, request, url, msg, "error" if warn else "ok")
+
+
+def _generate_and_upload_exports(request: Request, db: Session, year_be: int, year_ad: int, month: int) -> str | None:
+    """Generate the month's PDF/Excel exports and queue the OneDrive upload. Returns a warning or None."""
+    settings = request.app.state.settings
+    out_dir = settings.data_dir / "exports" / str(year_be)
+    try:
+        gen = importlib.import_module("app.services.export").generate_month_exports
+    except (ImportError, AttributeError):
+        log.warning("generate_month_exports not available; month exports skipped")
+        return "ยังไม่ได้สร้างไฟล์ส่งออกรายเดือน (ฟังก์ชันส่งออกยังไม่พร้อม)"
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        files = list(gen(db, year_ad, month, out_dir))
+    except Exception as exc:
+        log.exception("month export generation failed")
+        return f"สร้างไฟล์ส่งออกรายเดือนไม่สำเร็จ ({type(exc).__name__})"
+    try:
+        if files and onedrive.is_connected(db):
+            onedrive.upload_in_background(settings, files)
+    except Exception:
+        log.exception("could not queue onedrive export upload")
+        return "สร้างไฟล์ส่งออกแล้ว แต่เริ่มอัปโหลด OneDrive ไม่สำเร็จ"
+    return None
 
 
 @router.post("/close/{year_be}/{month}/reopen")
@@ -305,3 +335,27 @@ def backup_download(name: str, request: Request, user: User = Depends(auth.requi
     if path.parent != d or not path.is_file():
         raise HTTPException(404, "ไม่พบไฟล์")
     return FileResponse(path, media_type="application/gzip", filename=name)
+
+
+@router.post("/ops/backup/restore")
+async def backup_restore(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_admin)):
+    form = await request.form()
+    if str(form.get("confirm", "")).strip() != "RESTORE":
+        return back(db, request, "/ops/backup", "ต้องพิมพ์ RESTORE เพื่อยืนยัน", "error")
+    name = str(form.get("name", ""))
+    if not scheduler.BACKUP_RE.match(name):
+        return back(db, request, "/ops/backup", "ไม่พบไฟล์", "error")
+    settings = request.app.state.settings
+    d = scheduler.backups_dir(settings.data_dir).resolve()
+    path = (d / name).resolve()
+    if path.parent != d or not path.is_file():
+        return back(db, request, "/ops/backup", "ไม่พบไฟล์", "error")
+    username = user.username
+    db.close()  # release our SQLite connection before the file swap
+    try:
+        await run_in_threadpool(restore.restore_local, settings, path, username)
+    except restore.RestoreError as exc:
+        return back(db, request, "/ops/backup", f"กู้คืนไม่สำเร็จ: {exc}", "error")
+    resp = RedirectResponse("/login", status_code=303)
+    auth.clear_session_cookie(request, resp)
+    return resp

@@ -8,6 +8,7 @@
   <label>ไตรมาส <select name="q">{% for n in (1,2,3,4) %}<option value="{{ n }}" {{ 'selected' if n == q }}>Q{{ n }}</option>{% endfor %}</select></label>
   <button type="submit">ดู</button>
 </form>
+<p><a class="chip" href="/export/quarter.pdf?year={{ year_be }}&amp;q={{ q }}">ดาวน์โหลด PDF</a> <a class="chip" href="/export/quarter.xlsx?year={{ year_be }}&amp;q={{ q }}">ดาวน์โหลด Excel</a></p>
 {% for w in qr.warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
 <section class="card">
   <h2>กำไรรายเดือน</h2>

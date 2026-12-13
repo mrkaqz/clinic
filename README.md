@@ -52,3 +52,22 @@ docker compose pull && docker compose up -d
 (Portainer: stack > Pull and redeploy.) Database migrations run automatically on start.
 
 Health check: `GET /healthz`.
+
+## OneDrive offsite backup (optional)
+
+The app can upload the nightly backup, statement PDFs and monthly exports to OneDrive via Microsoft Graph.
+
+1. Azure portal > Microsoft Entra ID > App registrations > New registration. Supported account types:
+   *Accounts in any organizational directory and personal Microsoft accounts*. No redirect URI needed.
+2. Authentication > Advanced settings > **Allow public client flows = Yes** > Save.
+3. API permissions > Add > Microsoft Graph > Delegated: `Files.ReadWrite` and `offline_access`.
+4. Copy the *Application (client) ID*. In the app open `/ops/onedrive` (Admin), paste it, choose the account type
+   (`common` works for both personal and work/school; `consumers` for personal only), save, then click
+   **เชื่อมต่อ OneDrive** and enter the shown code at the Microsoft device-login page.
+5. Set `BACKUP_PASSPHRASE` in the container environment (backups are AES-256 encrypted by default). **Keep it
+   safe and separate from the server: it is required to restore, and lost passphrase = unreadable backups.**
+
+Files go to `/<folder>/backups`, `/statements` and `/exports/<year>` (default folder `SaimoonFinance`).
+Retention on OneDrive: newest 30 daily backups plus the last backup of every month. To restore, use
+**Restore** on `/ops/onedrive` (or `/ops/backup` for local files); the current database is saved as
+`pre-restore-*.db.gz` first and everyone must log in again.

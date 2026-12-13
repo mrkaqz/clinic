@@ -1,0 +1,1 @@
+{% macro m(v) %}{% if v is not none %}<span class="{{ 'neg' if v < 0 }}">{{ v|baht }}</span>{% endif %}{% endmacro %}

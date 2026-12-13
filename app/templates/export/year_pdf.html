@@ -1,0 +1,24 @@
+{% extends "export/_pdf_base.html" %}
+{% from "export/_m.html" import m %}
+{% block title %}สรุปรายปี {{ yr.year_be }}{% endblock %}
+{% block body %}
+<h1>สรุปรายปี {{ yr.year_be }}</h1>
+<div class="sub">ทรายมูลสัตวแพทย์ · จำนวนเงินเป็นบาท</div>
+<table>
+<thead><tr><th>เดือน</th><th class="num">รายได้</th><th class="num">คืนเงิน</th><th class="num">รายจ่าย</th><th class="num">Payroll</th><th class="num">กำไร</th><th class="num">Diff</th></tr></thead>
+<tbody>
+{% for mo in yr.months %}
+<tr><td>{{ months[mo.month-1] }}</td><td class="num">{{ mo.income|baht }}</td><td class="num">{{ mo.refunds|baht }}</td><td class="num">{{ mo.expenses_total|baht }}</td><td class="num">{{ mo.payroll.total|baht }}</td><td class="num">{{ m(mo.profit.profit) }}</td><td class="num">{{ m(mo.recon_diff) }}</td></tr>
+{% if mo.month % 3 == 0 %}{% set qq = yr.quarters[mo.month // 3 - 1] %}
+<tr class="total"><td>รวมไตรมาส {{ qq.quarter }}</td><td class="num">{{ (yr.months[mo.month-3:mo.month]|sum(attribute='income'))|baht }}</td><td colspan="3"></td><td class="num">{{ m(qq.profit) }}</td><td></td></tr>{% endif %}
+{% endfor %}
+<tr class="total"><td>รวมปี</td><td class="num">{{ yr.total('income')|baht }}</td><td class="num">{{ yr.total('refunds')|baht }}</td><td class="num">{{ yr.total('expenses')|baht }}</td><td class="num">{{ yr.total('payroll')|baht }}</td><td class="num">{{ m(yr.total('profit')) }}</td><td></td></tr>
+</tbody></table>
+<h2>ปันผลรายไตรมาส</h2>
+<table>
+<thead><tr><th>ไตรมาส</th><th class="num">กำไร</th><th class="num">กองปันผล</th><th>คงจ่ายต่อหุ้นส่วน</th></tr></thead>
+<tbody>{% for qq in yr.quarters %}
+<tr><td>Q{{ qq.quarter }}</td><td class="num">{{ m(qq.profit) }}</td><td class="num">{{ qq.dividends.pool|baht if qq.dividends else '—' }}</td>
+<td>{% if qq.dividends %}{% for ln in qq.dividends.lines %}{{ qq.names.get(ln.person) }}: {{ ln.payable|baht }}{{ ' (เบิกเกิน)' if ln.overdrawn }}{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}</td></tr>
+{% endfor %}</tbody></table>
+{% endblock %}

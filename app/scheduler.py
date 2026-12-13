@@ -34,8 +34,21 @@ def backups_dir(data_dir: Path) -> Path:
 
 
 # ------------------------------------------------------------------ backup
-def after_backup(path: Path) -> None:
-    """Hook for off-site upload (OneDrive, later). Does nothing now."""
+def after_backup(path: Path, settings: Settings | None = None) -> None:
+    """Offsite upload to OneDrive when connected. Never raises: failures only set the ``onedrive`` job status."""
+    s = settings or _settings
+    if s is None:
+        return
+    from app.services import onedrive  # lazy: onedrive imports this module's helpers
+    try:
+        with appdb.SessionLocal() as db:
+            if not onedrive.is_connected(db):
+                return
+            ok, msg = onedrive.sync_after_backup(db, s.secret_key, s.data_dir, path)
+        _record(s, onedrive.JOB, ok, msg)
+    except Exception as exc:
+        log.warning("onedrive upload failed: %s", type(exc).__name__)
+        _record(s, onedrive.JOB, False, onedrive.safe_message(exc))
 
 
 def backup_timestamp(name: str) -> datetime | None:
@@ -81,12 +94,12 @@ def prune_backups(data_dir: Path, keep: int = KEEP_NEWEST) -> list[str]:
     return removed
 
 
-def create_backup(data_dir: Path, now: datetime | None = None) -> Path:
+def create_backup(data_dir: Path, now: datetime | None = None, final_name: str | None = None) -> Path:
     """Online SQLite backup -> gzip in ``{data_dir}/backups``. Returns the final path."""
     now = now or now_bkk().replace(tzinfo=None)
     d = backups_dir(data_dir)
     d.mkdir(parents=True, exist_ok=True)
-    final = d / f"app-{now:%Y%m%d-%H%M}.db.gz"
+    final = d / (final_name or f"app-{now:%Y%m%d-%H%M}.db.gz")
     raw = d / f".tmp-{os.getpid()}-{now:%Y%m%d%H%M%S}.db"
     gz_tmp = final.with_name(final.name + ".tmp")
     src = sqlite3.connect(str(data_dir / "app.db"), timeout=30)
@@ -116,7 +129,7 @@ def run_backup_now(settings: Settings | None = None) -> Path:
     try:
         path = create_backup(s.data_dir)
         prune_backups(s.data_dir)
-        after_backup(path)
+        after_backup(path, s)
     except Exception as exc:
         log.exception("backup failed")
         _record(s, "backup", False, f"{type(exc).__name__}: {exc}")

@@ -14,7 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app import auth, db, scheduler
 from app.config import Settings, get_settings
 from app.routers import auth as auth_router
-from app.routers import daily, ops, pages, setup, statements, users
+from app.routers import daily, dashboard, exports, onedrive, ops, pages, setup, statements, users
 from app.web import STATIC_DIR, render
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -90,5 +90,8 @@ def create_app() -> FastAPI:
     app.include_router(daily.router)
     app.include_router(statements.router)
     app.include_router(ops.router)
+    app.include_router(dashboard.router)
+    app.include_router(exports.router)
+    app.include_router(onedrive.router)
     app.include_router(pages.router)
     return app

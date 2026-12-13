@@ -11,7 +11,6 @@ router = APIRouter()
 
 PLACEHOLDERS = {
     "/statements": "Statement",
-    "/dashboard": "Dashboard",
 }
 
 

@@ -1,0 +1,21 @@
+<div id="od-connect" {% if pending and pending.state == "pending" %}hx-get="/ops/onedrive/connect/status" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+{% if pending and pending.state == "pending" %}
+  <p>1. เปิด <a href="{{ pending.verification_uri }}" target="_blank" rel="noopener">{{ pending.verification_uri }}</a></p>
+  <p>2. ใส่รหัส <strong style="font-size:1.6em;letter-spacing:.1em">{{ pending.user_code }}</strong> แล้วเข้าสู่ระบบด้วยบัญชี Microsoft</p>
+  <p class="muted small">หน้านี้จะอัปเดตเองเมื่อเชื่อมต่อสำเร็จ (ตรวจสอบทุก 5 วินาที)</p>
+  <form method="post" action="/ops/onedrive/connect/cancel">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">ยกเลิก</button>
+  </form>
+{% elif pending and pending.state == "ok" %}
+  <p><span class="badge">เชื่อมต่อแล้ว</span> {{ pending.account }}</p>
+{% elif pending %}
+  <div class="flash error">{{ pending.message }}</div>
+  <form method="post" action="/ops/onedrive/connect">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="primary" type="submit">ลองใหม่</button>
+  </form>
+{% else %}
+  <p class="muted">ไม่มีการเชื่อมต่อที่รออยู่</p>
+{% endif %}
+</div>

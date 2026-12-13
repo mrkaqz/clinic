@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}{% endblock %}</title>
+<style>
+@font-face{font-family:"SarabunPdf";font-weight:400;src:url("{{ font_uri }}/Sarabun-Regular.ttf")}
+@font-face{font-family:"SarabunPdf";font-weight:700;src:url("{{ font_uri }}/Sarabun-Bold.ttf")}
+@page{size:A4;margin:14mm 12mm;@bottom-right{content:"หน้า " counter(page) " / " counter(pages);font:8pt "SarabunPdf"}}
+body{font-family:"SarabunPdf",sans-serif;font-size:10pt;color:#1d2b27;line-height:1.35}
+h1{font-size:16pt;margin:0 0 2mm}h2{font-size:12pt;margin:5mm 0 2mm;border-bottom:1px solid #1f7a5c;color:#165a44}
+.sub{color:#6b7a75;font-size:9pt;margin-bottom:3mm}
+table{width:100%;border-collapse:collapse;margin-bottom:3mm}
+th{background:#1f7a5c;color:#fff;font-weight:700;text-align:left}
+th,td{padding:1mm 1.5mm;border-bottom:.3pt solid #d9e1de;vertical-align:top}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th.num{text-align:right}
+tr.total td{font-weight:700;background:#e3f4ec}
+.neg{color:#b3261e}
+.small table{font-size:8pt}.small th,.small td{padding:.6mm 1mm}
+.kv td:first-child{width:62%}
+.warn{color:#9a6700}
+.pb{page-break-before:always}
+tr{page-break-inside:avoid}
+</style>
+</head>
+<body>
+{% block body %}{% endblock %}
+<p class="sub">พิมพ์เมื่อ {{ generated }} · ทรายมูลสัตวแพทย์</p>
+</body>
+</html>

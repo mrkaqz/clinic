@@ -1,0 +1,24 @@
+<h2>ไฟล์สำรองบน OneDrive</h2>
+{% if error %}<div class="flash error">{{ error }}</div>
+{% elif not connected %}<p class="muted">ยังไม่ได้เชื่อมต่อ</p>
+{% else %}
+<table>
+  <thead><tr><th>ไฟล์</th><th>แก้ไขล่าสุด</th><th class="num">ขนาด</th><th>กู้คืน</th></tr></thead>
+  <tbody>
+  {% for i in items %}
+  <tr><td data-label="ไฟล์">{{ i.name }}{% if i.encrypted %} <span class="muted small">(เข้ารหัส)</span>{% endif %}</td>
+    <td data-label="แก้ไขล่าสุด">{{ i.modified_local }}</td>
+    <td class="num" data-label="ขนาด">{{ "{:,.1f}".format(i.size / 1024) }} KB</td>
+    <td>
+      <form method="post" action="/ops/onedrive/restore" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="item_id" value="{{ i.id }}">
+        <input type="text" name="confirm" placeholder="พิมพ์ {{ confirm_word }}" size="10" autocomplete="off" required>
+        <button type="submit">Restore</button>
+      </form>
+    </td></tr>
+  {% else %}<tr><td colspan="4" class="muted">ยังไม่มีไฟล์สำรองบน OneDrive</td></tr>{% endfor %}
+  </tbody>
+</table>
+<p class="muted small">การกู้คืนจะแทนที่ฐานข้อมูลปัจจุบันทั้งหมด (ระบบสำรองสถานะปัจจุบันเป็น pre-restore-*.db.gz ก่อน) และทุกคนต้องเข้าสู่ระบบใหม่</p>
+{% endif %}

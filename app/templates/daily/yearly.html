@@ -7,6 +7,7 @@
   <label>ปี (พ.ศ.) <select name="year">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select></label>
   <button type="submit">ดู</button>
 </form>
+<p><a class="chip" href="/export/year.pdf?year={{ year_be }}">ดาวน์โหลด PDF</a> <a class="chip" href="/export/year.xlsx?year={{ year_be }}">ดาวน์โหลด Excel</a></p>
 <section class="card table-wrap">
 <table>
   <thead><tr><th>เดือน</th><th class="num">รายได้</th><th class="num">คืนเงิน</th><th class="num">รายจ่าย</th><th class="num">Payroll</th><th class="num">กำไร</th><th class="num">Diff</th></tr></thead>

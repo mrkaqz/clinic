@@ -4,6 +4,7 @@
 {% block content %}
 <h1>สรุปเดือน — {{ p.month_name }} {{ p.year_be }}</h1>
 {{ month_bar("/summary", p) }}
+<p><a class="chip" href="/export/month.pdf?year={{ p.year_be }}&amp;month={{ p.month }}">ดาวน์โหลด PDF</a> <a class="chip" href="/export/month.xlsx?year={{ p.year_be }}&amp;month={{ p.month }}">ดาวน์โหลด Excel</a></p>
 {% for w in rep.warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
 {% if rep.unclassified_count %}
 <div class="flash error">มีรายการ statement ที่ยังไม่จัดหมวด {{ rep.unclassified_count }} รายการ — <a href="/statements">ไปจัดหมวดที่หน้า Statement</a></div>

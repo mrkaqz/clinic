@@ -1,0 +1,56 @@
+{% extends "export/_pdf_base.html" %}
+{% from "export/_m.html" import m %}
+{% block title %}สรุปเดือน {{ label }}{% endblock %}
+{% block body %}
+<h1>สรุปเดือน {{ label }}</h1>
+<div class="sub">ทรายมูลสัตวแพทย์ · จำนวนเงินเป็นบาท</div>
+{% for w in rep.warnings %}<div class="warn">คำเตือน: {{ w }}</div>{% endfor %}
+
+<h2>สรุป</h2>
+<table class="kv"><tbody>
+<tr><td>รายได้รวม (ยอดที่คีย์)</td><td class="num"><b>{{ rep.income|baht }}</b></td></tr>
+<tr><td>&nbsp;&nbsp;— รักษา</td><td class="num">{{ rep.treatment_total|baht }}</td></tr>
+<tr><td>&nbsp;&nbsp;— ผ่าตัด</td><td class="num">{{ rep.surgery_total|baht }}</td></tr>
+<tr><td>&nbsp;&nbsp;— Ultrasound</td><td class="num">{{ rep.us_total|baht }}</td></tr>
+<tr><td>คืนเงินลูกค้า</td><td class="num">{{ rep.refunds|baht }}</td></tr>
+<tr><td>รายจ่ายทั่วไป</td><td class="num">{{ rep.expenses_total|baht }}</td></tr>
+<tr><td>Payroll</td><td class="num">{{ rep.payroll.total|baht }}</td></tr>
+<tr class="total"><td>กำไรสุทธิ</td><td class="num">{{ m(rep.profit.profit) }}</td></tr>
+<tr><td>Diff กระทบยอดรวมเดือน (วันที่รอ statement {{ rep.pending_days }} วัน)</td><td class="num">{{ m(rep.recon_diff) }}</td></tr>
+</tbody></table>
+<table>
+<thead><tr><th>บัญชี</th><th class="num">ยกมา</th><th class="num">เข้า</th><th class="num">ออก</th><th class="num">คงเหลือ</th></tr></thead>
+<tbody>{% for b in rep.balances %}
+<tr><td>{{ b.name }}</td><td class="num">{{ b.opening|baht }}</td><td class="num">{{ b.inflow|baht }}</td><td class="num">{{ b.outflow|baht }}</td><td class="num"><b>{{ b.closing|baht }}</b></td></tr>
+{% endfor %}</tbody>
+</table>
+
+<h2>Payroll</h2>
+<table>
+<thead><tr><th>ชื่อ</th><th class="num">เงินเดือน</th><th class="num">ผ่าตัด</th><th class="num">US</th><th class="num">OT/ลา</th><th class="num">PT</th><th class="num">รวม</th></tr></thead>
+<tbody>{% for ln in rep.payroll.lines %}
+<tr><td>{{ ln.name }}</td><td class="num">{{ ln.salary|baht }}</td><td class="num">{{ ln.surgery_share|baht }}</td><td class="num">{{ ln.us_share|baht }}</td><td class="num">{{ m(ln.ot_total) }}</td><td class="num">{{ ln.pt_total|baht }}</td><td class="num"><b>{{ ln.total|baht }}</b></td></tr>
+{% endfor %}
+<tr class="total"><td>รวม</td><td colspan="5"></td><td class="num">{{ rep.payroll.total|baht }}</td></tr></tbody>
+</table>
+
+<h2>รายจ่ายตามหมวด</h2>
+<table class="kv"><tbody>
+{% for k, v in rep.expenses_by_category.items() %}<tr><td>{{ k }}</td><td class="num">{{ v|baht }}</td></tr>
+{% else %}<tr><td colspan="2">ไม่มีรายจ่าย</td></tr>{% endfor %}
+<tr class="total"><td>รวม</td><td class="num">{{ rep.expenses_total|baht }}</td></tr>
+</tbody></table>
+
+<h2 class="pb">กระทบยอดรายวัน</h2>
+<div class="small">
+<table>
+<thead><tr><th>วันที่</th><th class="num">ยอดคีย์</th><th class="num">ผ่าตัด</th><th class="num">US</th><th class="num">รักษา</th><th class="num">Loyverse</th><th class="num">แม่มณี</th><th class="num">โอน</th><th class="num">คืนเงิน</th><th class="num">Diff</th><th>สถานะ</th></tr></thead>
+<tbody>{% for d in rep.days %}
+<tr><td>{{ d.date|thaidate }}</td><td class="num">{{ d.keyed|baht }}</td><td class="num">{{ d.surgery_total|baht }}</td><td class="num">{{ d.us|baht }}</td><td class="num">{{ m(d.treatment) }}</td>
+<td class="num">{{ d.loyverse|baht }}</td><td class="num">{{ d.maemanee|baht }}</td><td class="num">{{ d.transfers|baht }}</td><td class="num">{{ d.refunds|baht }}</td>
+<td class="num">{{ m(d.diff) }}</td><td>{{ status_th.get(d.status, d.status) }}</td></tr>
+{% endfor %}
+<tr class="total"><td>รวม</td><td class="num">{{ rep.income|baht }}</td><td class="num">{{ rep.surgery_total|baht }}</td><td class="num">{{ rep.us_total|baht }}</td><td class="num">{{ rep.treatment_total|baht }}</td><td colspan="3"></td><td class="num">{{ rep.refunds|baht }}</td><td class="num">{{ m(rep.recon_diff) }}</td><td></td></tr>
+</tbody></table>
+</div>
+{% endblock %}
