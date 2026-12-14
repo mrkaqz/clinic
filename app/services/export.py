@@ -24,9 +24,9 @@ from app.web import STATIC_DIR, templates
 log = logging.getLogger(__name__)
 
 MONEY_FMT = "#,##0.00"
-HEAD_FILL = PatternFill("solid", fgColor="1F7A5C")
+HEAD_FILL = PatternFill("solid", fgColor="1F5FA8")
 HEAD_FONT = Font(bold=True, color="FFFFFF")
-TOTAL_FILL = PatternFill("solid", fgColor="E3F4EC")
+TOTAL_FILL = PatternFill("solid", fgColor="E7F0FA")
 FONT_DIR = STATIC_DIR / "fonts"
 
 CLASS_TH = {
