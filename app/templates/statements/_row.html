@@ -7,6 +7,7 @@
   <td class="num" data-label="คงเหลือ">{{ t.balance_satang|baht }}</td>
   <td data-label="ประเภท">
     <span class="badge{{ ' warn' if t.txn_class.value == 'unclassified' or (t.txn_class.value == 'advance_dividend' and not t.person_id) }}">{{ class_labels[t.txn_class.value] }}</span>
+    {% if t.txn_class.value == 'advance_dividend' and not t.person_id %}<span class="small neg">ยังไม่ได้เลือกบุคคล</span>{% endif %}
     {% if t.category %}<span class="small">{{ t.category }}</span>{% endif %}
     {% if t.person_id and t.person_id in people_by_id %}<span class="small">({{ people_by_id[t.person_id].display_name }})</span>{% endif %}
     {% if t.manually_set %}<span class="muted small" title="แก้ไขเอง">✎</span>{% endif %}

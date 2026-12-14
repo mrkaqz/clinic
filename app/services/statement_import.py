@@ -6,7 +6,7 @@ by the parser and is never stored or logged.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from pathlib import Path
 
@@ -23,6 +23,7 @@ from app.models import (
     BankTxn,
     ClassifyRule,
     DividendAdvance,
+    Person,
     RuleDirection,
     RuleField,
     StatementImport,
@@ -115,6 +116,36 @@ def sync_advance(db: Session, txn: BankTxn) -> None:
         db.delete(existing)
 
 
+PERSON_CLASSES = (TxnClass.advance_dividend, TxnClass.payroll)
+
+
+def guess_person(db: Session, txn_class: TxnClass, note: str | None, description: str | None) -> int | None:
+    """For advance/payroll rows with no person: the one active person whose nickname appears in the NOTE
+    (then the description). None when no name or more than one name matches."""
+    if txn_class not in PERSON_CLASSES:
+        return None
+    q = select(Person).where(Person.active.is_(True))
+    if txn_class == TxnClass.advance_dividend:
+        q = q.where(Person.is_partner.is_(True))
+    people = list(db.scalars(q))
+    for text in (note, description):
+        if not text:
+            continue
+        hits = {p.id for p in people for n in {p.display_name, p.name} if n and n.strip() and n.strip() in text}
+        if len(hits) == 1:
+            return hits.pop()
+    return None
+
+
+def _classify(db: Session, row, rules, owners) -> classify.Classification:
+    c = classify.classify_row(row, rules, owners)
+    if c.person_id is None:
+        pid = guess_person(db, TxnClass(c.txn_class), row.note, row.description)
+        if pid is not None:
+            c = replace(c, person_id=pid)
+    return c
+
+
 def _apply(txn: BankTxn, c: classify.Classification, rule_rows: list[ClassifyRule]) -> None:
     txn.txn_class = TxnClass(c.txn_class)
     txn.category = c.category
@@ -183,7 +214,7 @@ def import_parsed(
             skipped += 1
             continue
         existing.add(key)
-        new.append((row, classify.classify_row(row, rules, owners)))
+        new.append((row, _classify(db, row, rules, owners)))
 
     # closed months: non-admin may not add rows to them
     for row, c in new:
@@ -270,7 +301,7 @@ def _apply_rules_to_unclassified(db: Session, exclude_id: int | None = None, rul
     for t in db.scalars(q).all():
         if t.id == exclude_id or _closed(db, t.attributed_date, t.posted_at):
             continue
-        c = classify.classify_row(t, rules, owners(t.account_id))
+        c = _classify(db, t, rules, owners(t.account_id))
         if c.txn_class == "unclassified" and t.txn_class == TxnClass.unclassified:
             continue
         if _closed(db, c.attributed_date):
@@ -303,6 +334,10 @@ def reclassify(
         raise LookupError("ไม่พบรายการ")
     cls = TxnClass(txn_class)  # ValueError on bad value
     category = (category or "").strip() or None
+    if cls == TxnClass.unclassified and category and txn.amount_satang < 0:
+        cls = TxnClass.expense  # a category was picked but the type left at "รอจัดหมวด": it is an expense
+    if person_id is None:
+        person_id = guess_person(db, cls, txn.note, txn.description)
     new_date = attributed_date or txn.attributed_date
 
     assert_month_open(db, txn.attributed_date, user)
@@ -357,7 +392,7 @@ def reapply_rules(db: Session, user: User | None = None) -> int:
     for t in db.scalars(select(BankTxn).where(BankTxn.manually_set.is_(False))).all():
         if _closed(db, t.attributed_date, t.posted_at):
             continue
-        c = classify.classify_row(t, rules, owners(t.account_id))
+        c = _classify(db, t, rules, owners(t.account_id))
         if _closed(db, c.attributed_date):  # a re-run must never move a row into/out of a closed month
             continue
         new_rule_id = rule_rows[c.rule_index].id if c.rule_index is not None else None

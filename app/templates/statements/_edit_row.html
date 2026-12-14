@@ -7,7 +7,8 @@
       <input type="hidden" name="mode" value="{{ mode }}">
       <label>ประเภท
         <select name="txn_class">
-          {% for k in class_order %}<option value="{{ k }}" {{ 'selected' if k == t.txn_class.value }}>{{ class_labels[k] }}</option>{% endfor %}
+          {% set cur = 'expense' if t.txn_class.value == 'unclassified' and t.amount_satang < 0 else t.txn_class.value %}
+          {% for k in class_order %}<option value="{{ k }}" {{ 'selected' if k == cur }}>{{ class_labels[k] }}</option>{% endfor %}
         </select>
       </label>
       <label>หมวด

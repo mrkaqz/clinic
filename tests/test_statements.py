@@ -327,3 +327,24 @@ def test_expenses_page_lists_statement_debits(ctx):
     assert r.status_code == 200
     assert "เงินออกจาก statement SCB" in r.text and "ซื้อของแปลก" in r.text
     assert c.get("/statements/txns?ym=2026-08").status_code == 200
+
+
+def test_person_guessed_from_note_and_category_implies_expense(ctx):
+    _, acc = ctx
+    with appdb.SessionLocal() as s:
+        u = _user(s)
+        go = _person(s, "โก้")
+        p = stmt(opening=50_000_000, rows=[
+            (datetime(2026, 8, 2, 10, 0), "X2", "ENET", -1000000, "โอนไป BAY x0719", "ปันผลล่วงหน้าพี่โก้ กย 69"),
+            (datetime(2026, 8, 3, 10, 0), "X2", "ENET", -13800, "โอนไป BAY x0719", "ของแปลกมาก"),
+        ])
+        svc.import_parsed(s, acc, p, u)
+        s.commit()
+        adv_txn, odd = s.scalars(select(BankTxn).order_by(BankTxn.posted_at)).all()
+        assert adv_txn.txn_class == TxnClass.advance_dividend and adv_txn.person_id == go
+        assert s.scalar(select(DividendAdvance.person_id)) == go
+        assert odd.txn_class == TxnClass.unclassified
+        # category chosen but type left at "รอจัดหมวด" -> becomes an expense and leaves the queue
+        svc.reclassify(s, odd.id, "unclassified", "ของใช้", None, None, u)
+        s.commit()
+        assert s.get(BankTxn, odd.id).txn_class == TxnClass.expense
