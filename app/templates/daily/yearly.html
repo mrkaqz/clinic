@@ -2,12 +2,11 @@
 {% from "daily/_macros.html" import money %}
 {% block title %}รายปี{% endblock %}
 {% block content %}
-<h1>สรุปรายปี {{ year_be }}</h1>
-<form method="get" action="/yearly" class="row-form boxed period">
-  <label>ปี (พ.ศ.) <select name="year">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select></label>
-  <button type="submit">ดู</button>
+<div class="page-head"><h1>สรุปรายปี {{ year_be }}</h1><div class="page-actions"><a class="btn" href="/export/year.pdf?year={{ year_be }}">ดาวน์โหลด PDF</a> <a class="btn" href="/export/year.xlsx?year={{ year_be }}">ดาวน์โหลด Excel</a></div></div>
+<form method="get" action="/yearly" class="month-bar">
+  <select name="year" data-autosubmit aria-label="ปี (พ.ศ.)">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select>
+  <noscript><button type="submit">ดู</button></noscript>
 </form>
-<p><a class="chip" href="/export/year.pdf?year={{ year_be }}">ดาวน์โหลด PDF</a> <a class="chip" href="/export/year.xlsx?year={{ year_be }}">ดาวน์โหลด Excel</a></p>
 <section class="card table-wrap">
 <table>
   <thead><tr><th>เดือน</th><th class="num">รายได้</th><th class="num">คืนเงิน</th><th class="num">รายจ่าย</th><th class="num">Payroll</th><th class="num">กำไร</th><th class="num">Diff</th></tr></thead>

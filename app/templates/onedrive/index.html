@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}OneDrive{% endblock %}
 {% block content %}
-<h1>OneDrive (สำรองข้อมูลนอกสถานที่)</h1>
+<div class="page-head"><h1>OneDrive (สำรองข้อมูลนอกสถานที่)</h1></div>
 <section class="card">
   <h2>สถานะ</h2>
   <div class="kv">
@@ -13,17 +13,19 @@
     <span>BACKUP_PASSPHRASE</span>
     <span class="v">{% if passphrase_set %}<span class="badge">ตั้งค่าแล้ว</span>{% else %}<span class="badge warn">ยังไม่ได้ตั้งค่า</span>{% if cfg.encrypt %} (ต้องตั้งก่อน มิฉะนั้นจะอัปโหลดไม่ได้){% endif %}{% endif %}</span>
   </div>
+  <p class="muted small">อัปโหลดอัตโนมัติหลังสำรองข้อมูลทุกคืน (02:30) เก็บ 30 ไฟล์ล่าสุด + ไฟล์สุดท้ายของทุกเดือน พร้อม statement และไฟล์ส่งออกรายเดือน</p>
   {% if connected %}
-  <form method="post" action="/ops/onedrive/backup-now" class="inline">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button class="primary" type="submit">Backup + อัปโหลดตอนนี้</button>
-  </form>
+  <div class="actions">
   <form method="post" action="/ops/onedrive/disconnect" class="inline">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button type="submit">ยกเลิกการเชื่อมต่อ</button>
   </form>
+  <form method="post" action="/ops/onedrive/backup-now" class="inline">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="primary" type="submit">Backup + อัปโหลดตอนนี้</button>
+  </form>
+  </div>
   {% endif %}
-  <p class="muted small">อัปโหลดอัตโนมัติหลังสำรองข้อมูลทุกคืน (02:30) เก็บ 30 ไฟล์ล่าสุด + ไฟล์สุดท้ายของทุกเดือน พร้อม statement และไฟล์ส่งออกรายเดือน</p>
 </section>
 
 {% if not connected %}
@@ -34,7 +36,7 @@
   {% elif cfg.client_id %}
     <form method="post" action="/ops/onedrive/connect">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="primary" type="submit">เชื่อมต่อ OneDrive</button>
+      <div class="actions"><button class="primary" type="submit">เชื่อมต่อ OneDrive</button></div>
     </form>
   {% else %}<p class="muted">ตั้งค่า Client ID ด้านล่างก่อน แล้วจึงเชื่อมต่อ</p>{% endif %}
 </section>
@@ -42,7 +44,7 @@
 
 <section class="card">
   <h2>ตั้งค่า</h2>
-  <form method="post" action="/ops/onedrive/settings">
+  <form method="post" action="/ops/onedrive/settings" class="form-grid">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>Azure App (client) ID
       <input type="text" name="client_id" value="{{ cfg.client_id }}" autocomplete="off" maxlength="64">
@@ -55,9 +57,9 @@
     <label>โฟลเดอร์ใน OneDrive
       <input type="text" name="folder" value="{{ cfg.folder }}" maxlength="200">
     </label>
-    <label class="check"><input type="checkbox" name="encrypt" {{ 'checked' if cfg.encrypt }}> เข้ารหัสไฟล์สำรองก่อนอัปโหลด (AES-256, ใช้ BACKUP_PASSPHRASE)</label>
-    <p class="muted small">เก็บ BACKUP_PASSPHRASE ไว้ให้ปลอดภัย — ต้องใช้ตอนกู้คืน หากหายจะถอดรหัสไฟล์สำรองไม่ได้</p>
-    <button class="primary" type="submit">บันทึก</button>
+    <label class="check span-all"><input type="checkbox" name="encrypt" {{ 'checked' if cfg.encrypt }}> เข้ารหัสไฟล์สำรองก่อนอัปโหลด (AES-256, ใช้ BACKUP_PASSPHRASE)</label>
+    <p class="muted small span-all">เก็บ BACKUP_PASSPHRASE ไว้ให้ปลอดภัย — ต้องใช้ตอนกู้คืน หากหายจะถอดรหัสไฟล์สำรองไม่ได้</p>
+    <div class="actions"><button class="primary" type="submit">บันทึก</button></div>
   </form>
 </section>
 

@@ -1,12 +1,10 @@
 {% extends "base.html" %}
 {% block title %}ปิดเดือน{% endblock %}
 {% block content %}
-<h1>ปิดเดือน — ปี {{ year_be }}</h1>
-<form method="get" action="/close" class="row-form boxed">
-  <label>ปี (พ.ศ.)
-    <select name="year">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select>
-  </label>
-  <button type="submit">ดู</button>
+<div class="page-head"><h1>ปิดเดือน — ปี {{ year_be }}</h1></div>
+<form method="get" action="/close" class="month-bar">
+  <select name="year" data-autosubmit aria-label="ปี (พ.ศ.)">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select>
+  <noscript><button type="submit">ดู</button></noscript>
 </form>
 <p class="muted small">เดือนที่ปิดแล้วจะแก้ไขไม่ได้สำหรับ Editor ระบบจะบันทึกตัวเลขสรุป ณ วันที่ปิดไว้ การปิดเดือนที่ยังมีรายการค้างจะแจ้งเตือนแต่ไม่ห้าม</p>
 <section class="card table-wrap">
@@ -28,7 +26,7 @@
       {% else %}
       <form method="post" action="/close/{{ year_be }}/{{ r.month }}/close" class="inline" hx-boost="true"
             hx-confirm="ปิดเดือน {{ r.name }} {{ year_be }}?{% if r.unclassified or r.pending %} คำเตือน: ยังมี statement ไม่จัดหมวด {{ r.unclassified }} รายการ และวันรอ statement {{ r.pending }} วัน{% endif %}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="primary">ปิดเดือน</button></form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">ปิดเดือน</button></form>
       {% endif %}
     </td>
   </tr>

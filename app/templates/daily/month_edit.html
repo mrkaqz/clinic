@@ -3,7 +3,7 @@
 {% block title %}เดือนนี้{% endblock %}
 {% block main_class %} wide{% endblock %}
 {% block content %}
-<h1>เดือนนี้ — {{ p.month_name }} {{ p.year_be }}</h1>
+<div class="page-head"><h1>เดือนนี้ — {{ p.month_name }} {{ p.year_be }}</h1></div>
 {{ month_bar("/month", p) }}
 {% if loyverse_fail %}<div class="flash error" role="status">ซิงค์ Loyverse ล้มเหลวล่าสุด ({{ loyverse_fail.at_local }}): {{ loyverse_fail.message }}{% if is_admin %} — <a href="/ops/loyverse">ตรวจสอบที่หน้า Loyverse</a>{% endif %}</div>{% endif %}
 {% for e in errors %}<div class="flash error" role="alert">{{ e }}</div>{% endfor %}
@@ -54,8 +54,8 @@
   </table>
   </section>
   {% if editable %}
-  <p><button type="submit" class="primary">บันทึกทั้งเดือน</button>
-    <span class="muted small">กด Enter หรือ ↓/↑ เพื่อเลื่อนลงช่องถัดไปในคอลัมน์เดียวกัน · หมายเหตุและการแก้ไขหลายรายการแก้ได้ที่หน้ารายวัน (คลิกวันที่)</span></p>
+  <div class="actions between"><span class="muted small">กด Enter หรือ ↓/↑ เพื่อเลื่อนลงช่องถัดไปในคอลัมน์เดียวกัน · หมายเหตุและการแก้ไขหลายรายการแก้ได้ที่หน้ารายวัน (คลิกวันที่)</span>
+    <button type="submit" class="primary">บันทึกทั้งเดือน</button></div>
   {% elif not can_edit %}<p class="muted small">คุณมีสิทธิ์ดูอย่างเดียว</p>{% endif %}
 </form>
 {% endblock %}

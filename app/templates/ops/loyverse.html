@@ -1,19 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Loyverse{% endblock %}
 {% block content %}
-<h1>Loyverse</h1>
+<div class="page-head"><h1>Loyverse</h1></div>
 {% if status and not status.ok %}<div class="flash error" role="alert">ซิงค์ Loyverse ล้มเหลว ({{ status.at_local }}): {{ status.message }}</div>{% endif %}
 <section class="card">
   <h2>สถานะซิงค์</h2>
   {% if status %}
     <p>ล่าสุด: {{ status.at_local }} — {% if status.ok %}<span class="badge">สำเร็จ</span>{% else %}<span class="badge warn">ผิดพลาด</span>{% endif %} {{ status.message }}</p>
   {% else %}<p class="muted">ยังไม่เคยซิงค์</p>{% endif %}
-  <form method="post" action="/ops/loyverse/sync" class="inline">
+  <p class="muted small">ซิงค์อัตโนมัติทุกชั่วโมง: เดือนปัจจุบันทุกครั้ง และเดือนก่อนหน้าที่ยังไม่ครบทีละ 3 เดือน — เดือนที่ซิงค์ครบแล้วจะไม่ซิงค์ซ้ำ (กดซิงค์เดือนนั้นใหม่ได้) — ใบเสร็จที่ถูกยกเลิกหลังจากเดือนนั้นจบเกิน 7 วัน จะอัปเดตได้เมื่อกด 'ซิงค์เดือนนี้ใหม่' เท่านั้น<br>ปุ่ม 'ซิงค์ตอนนี้' ซิงค์เฉพาะเดือนปัจจุบัน (และเดือนก่อนในช่วง 7 วันแรก) — เดือนก่อนหน้าที่ค้างอยู่จะถูกเติมโดยงานอัตโนมัติรายชั่วโมง หรือกด 'ซิงค์เดือนนี้ใหม่' ที่เดือนนั้น</p>
+  <div class="actions"><form method="post" action="/ops/loyverse/sync" class="inline">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="next" value="/ops/loyverse">
     <button class="primary" type="submit" {{ '' if token_set else 'disabled' }}>ซิงค์ตอนนี้</button>
-  </form>
-  <span class="muted small">ซิงค์อัตโนมัติทุกชั่วโมง: เดือนปัจจุบันทุกครั้ง และเดือนก่อนหน้าที่ยังไม่ครบทีละ 3 เดือน — เดือนที่ซิงค์ครบแล้วจะไม่ซิงค์ซ้ำ (กดซิงค์เดือนนั้นใหม่ได้) — ใบเสร็จที่ถูกยกเลิกหลังจากเดือนนั้นจบเกิน 7 วัน จะอัปเดตได้เมื่อกด 'ซิงค์เดือนนี้ใหม่' เท่านั้น<br>ปุ่ม 'ซิงค์ตอนนี้' ซิงค์เฉพาะเดือนปัจจุบัน (และเดือนก่อนในช่วง 7 วันแรก) — เดือนก่อนหน้าที่ค้างอยู่จะถูกเติมโดยงานอัตโนมัติรายชั่วโมง หรือกด 'ซิงค์เดือนนี้ใหม่' ที่เดือนนั้น</span>
+  </form></div>
 </section>
 <section class="card">
   <h2>เดือนที่ซิงค์</h2>
@@ -37,7 +37,7 @@
 </section>
 <section class="card">
   <h2>ตั้งค่า</h2>
-  <form method="post" action="/ops/loyverse/settings">
+  <form method="post" action="/ops/loyverse/settings" class="form-grid">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>API token
       <input type="password" name="token" autocomplete="off" placeholder="{{ 'ตั้งค่าแล้ว (เว้นว่างเพื่อคงเดิม)' if token_set else 'ยังไม่ได้ตั้งค่า' }}">
@@ -46,6 +46,7 @@
     <label>เดือนเริ่มซิงค์ย้อนหลัง (ปัจจุบัน: {{ start_month_label }})
       <input type="month" name="start_month" value="{{ start_month }}" min="2020-01" max="{{ max_month }}">
     </label>
+    <div class="span-all">
     <h3>Payment type ที่นับเป็นเงินสด</h3>
     {% if types_error %}<div class="flash error">{{ types_error }}</div>{% endif %}
     {% if types %}
@@ -56,17 +57,18 @@
       {% if using_default %}<p class="muted small">ยังไม่ได้เลือกเอง — ใช้ชนิด CASH เป็นค่าเริ่มต้น</p>{% endif %}
     {% elif token_set %}<p class="muted">โหลดรายการ payment type ไม่ได้</p>
     {% else %}<p class="muted">ตั้งค่า token ก่อน แล้วรายการ payment type จะแสดงที่นี่</p>{% endif %}
-    <button class="primary" type="submit">บันทึก</button>
+    </div>
+    <div class="actions"><button class="primary" type="submit">บันทึก</button></div>
   </form>
 </section>
 <section class="card">
   <h2>ซิงค์ย้อนหลังตามช่วงวันที่</h2>
   <p class="muted small">เดือนที่ปิดงวดแล้วจะไม่ถูกแก้ไข (เปิดเดือนก่อนหากต้องการ)</p>
-  <form method="post" action="/ops/loyverse/resync" class="row-form" hx-boost="true" hx-confirm="ซิงค์ย้อนหลังช่วงนี้ใหม่ ใช่หรือไม่?">
+  <form method="post" action="/ops/loyverse/resync" class="form-grid" hx-boost="true" hx-confirm="ซิงค์ย้อนหลังช่วงนี้ใหม่ ใช่หรือไม่?">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>ตั้งแต่ <input type="date" name="date_from" value="{{ default_from }}" required></label>
     <label>ถึง <input type="date" name="date_to" value="{{ default_to }}" required></label>
-    <button type="submit" {{ '' if token_set else 'disabled' }}>ซิงค์ช่วงนี้</button>
+    <div class="actions"><button type="submit" {{ '' if token_set else 'disabled' }}>ซิงค์ช่วงนี้</button></div>
   </form>
 </section>
 {% endblock %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Statement · กฎจัดหมวด{% endblock %}
 {% block content %}
-<h1>Statement</h1>
+<div class="page-head"><h1>Statement</h1></div>
 {% include "statements/_tabs.html" %}
 {% if not is_admin %}<p class="muted small">คุณมีสิทธิ์ดูอย่างเดียว — เฉพาะ Admin เท่านั้นที่แก้ไขกฎได้</p>{% endif %}
 <section class="card">
@@ -10,7 +10,7 @@
   {% for r in rules %}
     {% if is_admin %}
     <div class="boxed">
-      <form method="post" action="/statements/rules/{{ r.id }}" class="row-form">
+      <form method="post" action="/statements/rules/{{ r.id }}" class="form-grid">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label>ลำดับ<input name="priority" value="{{ r.priority }}" inputmode="numeric" size="4"></label>
         <label>ข้อความ<input name="match_text" value="{{ r.match_text }}" required maxlength="200"></label>
@@ -20,9 +20,9 @@
         <label>หมวด<input name="category" value="{{ r.category or '' }}" list="rule-cats" maxlength="100"></label>
         <label>บุคคล<select name="person_id"><option value="">-</option>{% for p in people %}<option value="{{ p.id }}" {{ 'selected' if p.id == r.person_id }}>{{ p.display_name }}</option>{% endfor %}</select></label>
         <label class="check"><input type="checkbox" name="active" {{ 'checked' if r.active }}> ใช้งาน</label>
-        <button type="submit">บันทึก</button>
+        <div class="actions"><button type="submit">บันทึก</button></div>
       </form>
-      <div class="row-form">
+      <div class="actions">
         <form method="post" action="/statements/rules/{{ r.id }}/move" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="dir" value="up"><button type="submit" aria-label="ขึ้น">▲</button></form>
         <form method="post" action="/statements/rules/{{ r.id }}/move" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="dir" value="down"><button type="submit" aria-label="ลง">▼</button></form>
         <form method="post" action="/statements/rules/{{ r.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบกฎ {{ r.match_text }} ใช่หรือไม่?"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="danger">ลบ</button></form>
@@ -39,7 +39,7 @@
 {% if is_admin %}
 <section class="card">
   <h2>เพิ่มกฎ</h2>
-  <form method="post" action="/statements/rules" class="row-form">
+  <form method="post" action="/statements/rules" class="form-grid">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>ลำดับ<input name="priority" value="500" inputmode="numeric" size="4"></label>
     <label>ข้อความ<input name="match_text" required maxlength="200"></label>
@@ -48,7 +48,7 @@
     <label>ประเภท<select name="txn_class">{% for k in class_order %}<option value="{{ k }}" {{ 'selected' if k == 'expense' }}>{{ class_labels[k] }}</option>{% endfor %}</select></label>
     <label>หมวด<input name="category" list="rule-cats" maxlength="100"></label>
     <label>บุคคล<select name="person_id"><option value="">-</option>{% for p in people %}<option value="{{ p.id }}">{{ p.display_name }}</option>{% endfor %}</select></label>
-    <button class="primary" type="submit">เพิ่ม</button>
+    <div class="actions"><button class="primary" type="submit">เพิ่ม</button></div>
   </form>
 </section>
 <section class="card">

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}ผู้ใช้{% endblock %}
 {% block content %}
-<h1>ผู้ใช้งาน</h1>
+<div class="page-head"><h1>ผู้ใช้งาน</h1></div>
 <section class="card">
   <h2>เพิ่มผู้ใช้</h2>
-  <form method="post" action="/users" class="row-form">
+  <form method="post" action="/users" class="form-grid">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>ชื่อผู้ใช้ <input name="username" required maxlength="64" autocomplete="off"></label>
     <label>รหัสผ่าน <input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
@@ -13,7 +13,7 @@
         {% for r in roles %}<option value="{{ r.value }}" {{ 'selected' if r.value == 'viewer' }}>{{ r.value }}</option>{% endfor %}
       </select>
     </label>
-    <button class="primary" type="submit">เพิ่ม</button>
+    <div class="actions"><button class="primary" type="submit">เพิ่ม</button></div>
   </form>
   <p class="muted small">admin = ตั้งค่า/จัดการผู้ใช้/ปิดงวด · editor = คีย์ข้อมูลทั้งหมด · viewer = ดูอย่างเดียว</p>
 </section>

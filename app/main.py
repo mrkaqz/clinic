@@ -69,8 +69,12 @@ def create_app() -> FastAPI:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         path = request.url.path
         if path.startswith("/static"):
-            if response.status_code != 200:
+            if response.status_code == 304:
+                pass
+            elif response.status_code != 200:
                 response.headers["Cache-Control"] = "no-store"
+            elif path.startswith("/static/fonts/"):
+                response.headers["Cache-Control"] = "public, max-age=2592000"
             elif request.query_params.get("v") and request.query_params.get("v") == asset_hash(path[len("/static/"):]):
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:

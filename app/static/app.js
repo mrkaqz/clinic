@@ -74,6 +74,17 @@
     }, 0);
   });
 
+  // Close the "ระบบ" dropdown on outside click / Escape.
+  document.addEventListener("click", function (e) {
+    document.querySelectorAll("details.nav-menu[open]").forEach(function (d) {
+      if (!d.contains(e.target)) d.removeAttribute("open");
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    document.querySelectorAll("details.nav-menu[open]").forEach(function (d) { d.removeAttribute("open"); });
+  });
+
   function init(root) {
     applyEnableFor(root);
     (root || document).querySelectorAll("table[data-grid] tr[data-day]").forEach(recompute);

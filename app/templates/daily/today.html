@@ -2,16 +2,17 @@
 {% from "daily/_macros.html" import status_badge, money %}
 {% block title %}วันนี้{% endblock %}
 {% block content %}
-<h1>รายวัน — {{ d|thaidate(true) }}</h1>
-<div class="row-form boxed period">
-  <a class="chip" href="/today?date={{ prev.isoformat() }}">&lsaquo; วันก่อน</a>
-  <form method="get" action="/today" class="row-form">
-    <label>เลือกวันที่ <input type="date" name="date" value="{{ d.isoformat() }}"></label>
+<div class="page-head"><h1>รายวัน — {{ d|thaidate(true) }}</h1>
+  <div class="page-actions"><a class="btn" href="/month?ym={{ ym }}">ดูทั้งเดือน</a></div></div>
+<div class="day-nav">
+  <a class="btn" href="/today?date={{ prev.isoformat() }}">&lsaquo; วันก่อน</a>
+  <form method="get" action="/today">
+    <label class="sr-only" for="day-pick">เลือกวันที่</label>
+    <input id="day-pick" type="date" name="date" value="{{ d.isoformat() }}">
     <button type="submit">ไปที่วันนี้</button>
   </form>
-  <a class="chip" href="/today?date={{ next.isoformat() }}">วันถัดไป &rsaquo;</a>
-  <a class="chip" href="/today?date={{ today.isoformat() }}">วันนี้</a>
-  <a class="chip" href="/month?ym={{ ym }}">ดูทั้งเดือน</a>
+  <a class="btn" href="/today?date={{ next.isoformat() }}">วันถัดไป &rsaquo;</a>
+  <a class="btn" href="/today?date={{ today.isoformat() }}">วันนี้</a>
 </div>
 {% for e in errors %}<div class="flash error" role="alert">{{ e }}</div>{% endfor %}
 <div class="grid2">
@@ -20,7 +21,7 @@
   <form method="post" action="/today/save">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="date" value="{{ d.isoformat() }}">
-    <fieldset {{ '' if can_edit else 'disabled' }} style="border:0;padding:0;margin:0">
+    <fieldset class="bare" {{ '' if can_edit else 'disabled' }}>
     <label>ยอดรวมรายวัน (บาท)
       <input name="total" value="{{ form.total }}" inputmode="decimal" placeholder="เว้นว่าง = ยังไม่คีย์">
     </label>
@@ -35,7 +36,7 @@
     <label>หมายเหตุ
       <input name="note" value="{{ form.note }}" maxlength="500">
     </label>
-    {% if can_edit %}<p><button type="submit" class="primary">บันทึก</button></p>{% endif %}
+    {% if can_edit %}<div class="actions"><button type="submit" class="primary">บันทึก</button></div>{% endif %}
     </fieldset>
     {% if not can_edit %}<p class="muted small">คุณมีสิทธิ์ดูอย่างเดียว</p>{% endif %}
   </form>
@@ -47,7 +48,7 @@
     <span>รักษา</span><span class="v">{{ money(day.treatment) if day.treatment is not none else '—' }}{% if day.treatment_negative %} <span class="badge warn">ติดลบ</span>{% endif %}</span>
     <span>ผ่าตัด</span><span class="v">{{ day.surgery_total|baht }}</span>
     <span>Ultrasound</span><span class="v">{{ day.us|baht }}</span>
-    <hr style="grid-column:1/-1;width:100%">
+    <hr>
     <span>เงินสด Loyverse</span><span class="v">{{ day.loyverse|baht }}</span>
     <span>Mae Manee</span><span class="v">{{ day.maemanee|baht if day.maemanee is not none else '—' }}</span>
     <span>ลูกค้าโอนเข้า</span><span class="v">{{ day.transfers|baht }}</span>

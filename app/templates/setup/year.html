@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Setup · รายปี{% endblock %}
 {% block content %}
-<h1>Setup</h1>
+<div class="page-head"><h1>Setup</h1></div>
 {% include "setup/_tabs.html" %}
 {% macro sumline(label, value) %}<p class="muted small">รวม{{ label }}: <strong>{{ value }}%</strong> (ต้องเท่ากับ 100%)</p>{% endmacro %}
 {% macro confirm_box() %}{% if closed_months %}<label class="warn"><input type="checkbox" name="confirm_closed" value="1"> ยืนยันแก้ไขทั้งที่ปิดงวดแล้ว (เดือน {{ closed_months|join(', ') }})</label>{% endif %}{% endmacro %}
@@ -9,7 +9,7 @@
 <section class="card">
   <h2>ปี พ.ศ.</h2>
   <p>
-    {% for y in years %}<a class="chip {{ 'active' if y == year }}" href="/setup/year?year={{ y }}">{{ y }}</a>{% else %}<span class="muted">ยังไม่มีปี</span>{% endfor %}
+    {% for y in years %}<a class="btn {{ 'active' if y == year }}" href="/setup/year?year={{ y }}">{{ y }}</a>{% else %}<span class="muted">ยังไม่มีปี</span>{% endfor %}
   </p>
   {% if is_admin %}
   <form method="post" action="/setup/year/new" class="row-form">

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Statement{% endblock %}
 {% block content %}
-<h1>Statement</h1>
+<div class="page-head"><h1>Statement</h1></div>
 {% set mode = mode|default("index") %}{% include "statements/_tabs.html" %}
 {% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
 {% if review_count %}<p><a href="/statements/review" class="badge warn">มี {{ review_count }} รายการรอจัดหมวด</a></p>{% endif %}
@@ -9,7 +9,7 @@
 <section class="card">
   <h2>นำเข้า Statement SCB (PDF)</h2>
   {% if accounts %}
-  <form method="post" action="/statements/upload" enctype="multipart/form-data" class="row-form" autocomplete="off"
+  <form method="post" action="/statements/upload" enctype="multipart/form-data" class="form-grid cols-3" autocomplete="off"
         hx-post="/statements/upload" hx-encoding="multipart/form-data" hx-target="body" hx-swap="innerHTML" hx-push-url="/statements">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>บัญชี
@@ -21,7 +21,7 @@
     <label>รหัสผ่าน PDF (ถ้ามี — ไม่ถูกเก็บ)
       <input type="password" name="password" autocomplete="off">
     </label>
-    <button type="submit" class="primary">นำเข้า</button>
+    <div class="actions"><button type="submit" class="primary">นำเข้า</button></div>
   </form>
   {% else %}
   <p class="muted">ยังไม่มีบัญชีชนิด SCB — เพิ่มได้ที่ Setup &gt; บัญชีเงิน</p>

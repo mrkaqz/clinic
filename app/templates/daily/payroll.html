@@ -2,7 +2,7 @@
 {% from "daily/_macros.html" import month_bar, money %}
 {% block title %}Payroll{% endblock %}
 {% block content %}
-<h1>Payroll — {{ p.month_name }} {{ p.year_be }}</h1>
+<div class="page-head"><h1>Payroll — {{ p.month_name }} {{ p.year_be }}</h1></div>
 {{ month_bar("/payroll", p) }}
 {% for w in rep.warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
 <section class="card table-wrap">

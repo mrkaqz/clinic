@@ -1,14 +1,14 @@
-{% macro month_bar(path, p) %}
-<form method="get" action="{{ path }}" class="row-form period boxed">
-  <a class="chip" href="{{ path }}?ym={{ p.prev }}">&lsaquo; เดือนก่อน</a>
-  <label>ปี (พ.ศ.)
-    <select name="year" data-autosubmit>{% for y in p.years %}<option value="{{ y }}" {{ 'selected' if y == p.year_be }}>{{ y }}</option>{% endfor %}</select>
-  </label>
-  <label>เดือน
-    <select name="month" data-autosubmit>{% for n in p.months %}<option value="{{ loop.index }}" {{ 'selected' if loop.index == p.month }}>{{ n }}</option>{% endfor %}</select>
-  </label>
+{# split=True: prev/next links use ?year=&month= (dashboard) instead of ?ym= #}
+{% macro month_bar(path, p, split=False) %}
+{% if split %}{% set pp = p.prev.split('-') %}{% set nn = p.next.split('-') %}
+{% set prev_href = path ~ '?year=' ~ pp[0] ~ '&month=' ~ (pp[1]|int) %}{% set next_href = path ~ '?year=' ~ nn[0] ~ '&month=' ~ (nn[1]|int) %}
+{% else %}{% set prev_href = path ~ '?ym=' ~ p.prev %}{% set next_href = path ~ '?ym=' ~ p.next %}{% endif %}
+<form method="get" action="{{ path }}" class="month-bar">
+  <a class="btn" href="{{ prev_href }}" aria-label="เดือนก่อน" title="เดือนก่อน">&lsaquo;</a>
+  <select name="month" data-autosubmit aria-label="เดือน">{% for n in p.months %}<option value="{{ loop.index }}" {{ 'selected' if loop.index == p.month }}>{{ n }}</option>{% endfor %}</select>
+  <select name="year" data-autosubmit aria-label="ปี (พ.ศ.)">{% for y in p.years %}<option value="{{ y }}" {{ 'selected' if y == p.year_be }}>{{ y }}</option>{% endfor %}</select>
+  <a class="btn" href="{{ next_href }}" aria-label="เดือนถัดไป" title="เดือนถัดไป">&rsaquo;</a>
   <noscript><button type="submit">ดู</button></noscript>
-  <a class="chip" href="{{ path }}?ym={{ p.next }}">เดือนถัดไป &rsaquo;</a>
 </form>
 {% endmacro %}
 

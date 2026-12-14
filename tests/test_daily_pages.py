@@ -314,3 +314,16 @@ def test_month_grid_stale_conflict(make_client):
     assert 'name="orig_total_2026-08-05" value="1000.00"' in r.text
     with appdb.SessionLocal() as s:
         assert s.scalar(select(DailyIncome).where(DailyIncome.date == dt.date(2026, 8, 5))).total_satang == 200000
+
+
+def test_nav_groups_and_system_dropdown(admin_client, make_client):
+    html = admin_client.get("/month").text
+    assert 'class="nav-menu"' in html and "ระบบ" in html
+    for label in ("Users", "ปิดเดือน", "Audit", "Backup", "OneDrive", "Loyverse", "Setup"):
+        assert f">{label}</a>" in html
+    html = admin_client.get("/ops/backup").text
+    assert 'summary class="active"' in html  # a page inside the dropdown highlights "ระบบ"
+    v = make_client(Role.viewer).get("/month").text
+    assert ">Setup</a>" in v
+    for label in ("Users", "Audit", "Backup", "OneDrive", "Loyverse"):
+        assert f">{label}</a>" not in v

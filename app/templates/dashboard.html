@@ -1,24 +1,13 @@
 {% extends "base.html" %}
+{% from "daily/_macros.html" import month_bar %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<h1>Dashboard — {{ p.month_name }} {{ p.year_be }}</h1>
-{% set pp = p.prev.split('-') %}{% set nn = p.next.split('-') %}
-<form method="get" action="/dashboard" class="row-form period boxed">
-  <a class="chip" href="/dashboard?year={{ pp[0] }}&amp;month={{ pp[1]|int }}">&lsaquo; เดือนก่อน</a>
-  <label>ปี (พ.ศ.)
-    <select name="year">{% for y in p.years %}<option value="{{ y }}" {{ 'selected' if y == p.year_be }}>{{ y }}</option>{% endfor %}</select>
-  </label>
-  <label>เดือน
-    <select name="month">{% for n in p.months %}<option value="{{ loop.index }}" {{ 'selected' if loop.index == p.month }}>{{ n }}</option>{% endfor %}</select>
-  </label>
-  <button type="submit">ดู</button>
-  <a class="chip" href="/dashboard?year={{ nn[0] }}&amp;month={{ nn[1]|int }}">เดือนถัดไป &rsaquo;</a>
-</form>
-<p class="export-links">ดาวน์โหลด:
-  <a class="chip" href="/export/month.pdf?year={{ p.year_be }}&amp;month={{ p.month }}">PDF เดือน</a>
-  <a class="chip" href="/export/month.xlsx?year={{ p.year_be }}&amp;month={{ p.month }}">Excel เดือน</a>
-  <a class="chip" href="/export/year.xlsx?year={{ p.year_be }}">Excel รายปี</a>
-</p>
+<div class="page-head"><h1>Dashboard — {{ p.month_name }} {{ p.year_be }}</h1>
+  <div class="page-actions"><span class="muted small">ดาวน์โหลด:</span>
+    <a class="btn" href="/export/month.pdf?year={{ p.year_be }}&amp;month={{ p.month }}">PDF เดือน</a>
+    <a class="btn" href="/export/month.xlsx?year={{ p.year_be }}&amp;month={{ p.month }}">Excel เดือน</a>
+    <a class="btn" href="/export/year.xlsx?year={{ p.year_be }}">Excel รายปี</a></div></div>
+{{ month_bar("/dashboard", p, split=True) }}
 {% for w in warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
 <section class="kpis" aria-label="ตัวเลขสำคัญ">
   {% for k in kpis %}

@@ -2,7 +2,7 @@
 {% from "daily/_macros.html" import month_bar, status_badge, money %}
 {% block title %}ตารางรายวัน{% endblock %}
 {% block content %}
-<h1>ตารางรายวัน — {{ p.month_name }} {{ p.year_be }}</h1>
+<div class="page-head"><h1>ตารางรายวัน — {{ p.month_name }} {{ p.year_be }}</h1></div>
 {{ month_bar("/today/month", p) }}
 <section class="card table-wrap">
 <table>

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Backup{% endblock %}
 {% block content %}
-<h1>Backup</h1>
+<div class="page-head"><h1>Backup</h1></div>
 <section class="card">
   <h2>สถานะงานอัตโนมัติ</h2>
   <div class="kv">
@@ -13,7 +13,7 @@
   <p class="muted small">สำรองอัตโนมัติทุกวัน 02:30 เก็บล่าสุด 30 ไฟล์ และไฟล์สุดท้ายของทุกเดือนตลอดไป</p>
   <form method="post" action="/ops/backup/run" hx-boost="true">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button class="primary" type="submit">Backup ตอนนี้</button>
+    <div class="actions"><button class="primary" type="submit">Backup ตอนนี้</button></div>
   </form>
   <p class="muted small">สำรองนอกสถานที่ไป OneDrive: <a href="/ops/onedrive">ตั้งค่า OneDrive</a></p>
 </section>

@@ -2,13 +2,12 @@
 {% from "daily/_macros.html" import money %}
 {% block title %}ปันผล{% endblock %}
 {% block content %}
-<h1>ปันผลรายไตรมาส — ไตรมาส {{ q }} ปี {{ year_be }}</h1>
-<form method="get" action="/dividends" class="row-form boxed period">
-  <label>ปี (พ.ศ.) <select name="year">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select></label>
-  <label>ไตรมาส <select name="q">{% for n in (1,2,3,4) %}<option value="{{ n }}" {{ 'selected' if n == q }}>Q{{ n }}</option>{% endfor %}</select></label>
-  <button type="submit">ดู</button>
+<div class="page-head"><h1>ปันผลรายไตรมาส — ไตรมาส {{ q }} ปี {{ year_be }}</h1><div class="page-actions"><a class="btn" href="/export/quarter.pdf?year={{ year_be }}&amp;q={{ q }}">ดาวน์โหลด PDF</a> <a class="btn" href="/export/quarter.xlsx?year={{ year_be }}&amp;q={{ q }}">ดาวน์โหลด Excel</a></div></div>
+<form method="get" action="/dividends" class="month-bar">
+  <select name="q" data-autosubmit aria-label="ไตรมาส">{% for n in (1,2,3,4) %}<option value="{{ n }}" {{ 'selected' if n == q }}>Q{{ n }}</option>{% endfor %}</select>
+  <select name="year" data-autosubmit aria-label="ปี (พ.ศ.)">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y == year_be }}>{{ y }}</option>{% endfor %}</select>
+  <noscript><button type="submit">ดู</button></noscript>
 </form>
-<p><a class="chip" href="/export/quarter.pdf?year={{ year_be }}&amp;q={{ q }}">ดาวน์โหลด PDF</a> <a class="chip" href="/export/quarter.xlsx?year={{ year_be }}&amp;q={{ q }}">ดาวน์โหลด Excel</a></p>
 {% for w in qr.warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
 <section class="card">
   <h2>กำไรรายเดือน</h2>

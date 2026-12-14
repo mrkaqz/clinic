@@ -2,7 +2,7 @@
 {% from "daily/_macros.html" import month_bar, money %}
 {% block title %}OT/PT{% endblock %}
 {% block content %}
-<h1>OT / ลา / PT — {{ p.month_name }} {{ p.year_be }}</h1>
+<div class="page-head"><h1>OT / ลา / PT — {{ p.month_name }} {{ p.year_be }}</h1></div>
 {{ month_bar("/ot", p) }}
 <section class="card">
   <h2>สรุปเดือนนี้</h2>
@@ -16,25 +16,25 @@
 <section class="card">
   <h2>OT / ลา (บาท, + = OT, − = หักลา)</h2>
   {% if can_edit %}
-  <form method="post" action="/ot/entry" class="row-form boxed">
+  <form method="post" action="/ot/entry" class="form-grid boxed">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>วันที่ <input type="date" name="date" value="{{ default_date }}" required></label>
     <label>พนักงาน <select name="person_id" required>{% for s in staff %}<option value="{{ s.id }}">{{ s.display_name }}</option>{% endfor %}</select></label>
     <label>จำนวน <input name="amount" inputmode="decimal" placeholder="เช่น 500 หรือ -300" required></label>
     <label>หมายเหตุ <input name="note" maxlength="200"></label>
-    <button class="primary" type="submit">เพิ่ม</button>
+    <div class="actions"><button class="primary" type="submit">เพิ่ม</button></div>
   </form>
   {% endif %}
   {% for e in rep.ot_entries %}
   {% if can_edit %}
   <div class="row-form boxed">
-    <form method="post" action="/ot/entry/{{ e.id }}" class="row-form">
+    <form method="post" action="/ot/entry/{{ e.id }}" class="form-grid">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>วันที่ <input type="date" name="date" value="{{ e.date.isoformat() }}" required></label>
       <label>พนักงาน <select name="person_id">{% for s in staff %}<option value="{{ s.id }}" {{ 'selected' if s.id == e.person_id }}>{{ s.display_name }}</option>{% endfor %}</select></label>
       <label>จำนวน <input name="amount" value="{{ e.amount_satang|baht_plain }}" inputmode="decimal" required></label>
       <label>หมายเหตุ <input name="note" value="{{ e.note or '' }}" maxlength="200"></label>
-      <button type="submit">บันทึก</button>
+      <div class="actions"><button type="submit">บันทึก</button></div>
     </form>
     <form method="post" action="/ot/entry/{{ e.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบรายการนี้?">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger" type="submit">ลบ</button>
@@ -50,25 +50,25 @@
   <h2>Part-time (PT)</h2>
   {% if can_edit %}
   <datalist id="pt-names">{% for n in pt_names %}<option value="{{ n }}">{% endfor %}</datalist>
-  <form method="post" action="/ot/pt" class="row-form boxed">
+  <form method="post" action="/ot/pt" class="form-grid boxed">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>วันที่ <input type="date" name="date" value="{{ default_date }}" required></label>
     <label>ชื่อ <input name="worker_name" list="pt-names" required maxlength="100"></label>
     <label>จำนวน <input name="amount" inputmode="decimal" required></label>
     <label>หมายเหตุ <input name="note" maxlength="200"></label>
-    <button class="primary" type="submit">เพิ่ม</button>
+    <div class="actions"><button class="primary" type="submit">เพิ่ม</button></div>
   </form>
   {% endif %}
   {% for e in rep.pt_entries %}
   {% if can_edit %}
   <div class="row-form boxed">
-    <form method="post" action="/ot/pt/{{ e.id }}" class="row-form">
+    <form method="post" action="/ot/pt/{{ e.id }}" class="form-grid">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>วันที่ <input type="date" name="date" value="{{ e.date.isoformat() }}" required></label>
       <label>ชื่อ <input name="worker_name" value="{{ e.worker_name }}" list="pt-names" required maxlength="100"></label>
       <label>จำนวน <input name="amount" value="{{ e.amount_satang|baht_plain }}" inputmode="decimal" required></label>
       <label>หมายเหตุ <input name="note" value="{{ e.note or '' }}" maxlength="200"></label>
-      <button type="submit">บันทึก</button>
+      <div class="actions"><button type="submit">บันทึก</button></div>
     </form>
     <form method="post" action="/ot/pt/{{ e.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบรายการนี้?">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger" type="submit">ลบ</button>

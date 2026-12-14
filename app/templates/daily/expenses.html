@@ -2,7 +2,7 @@
 {% from "daily/_macros.html" import month_bar, money %}
 {% block title %}รายการเงิน{% endblock %}
 {% block content %}
-<h1>รายการเงิน (บันทึกเอง) — {{ p.month_name }} {{ p.year_be }}</h1>
+<div class="page-head"><h1>รายการเงิน (บันทึกเอง) — {{ p.month_name }} {{ p.year_be }}</h1></div>
 {{ month_bar("/expenses", p) }}
 <p class="muted small">รายจ่ายจาก statement SCB นำเข้าที่หน้า Statement — หน้านี้สำหรับรายการเงินสด/ธนาคารอื่น/โอนระหว่างบัญชี ถอนจาก SCB: เงินสด + โอนระหว่างบัญชี + เงินเข้า + ปลายทาง SCB (ฝั่ง SCB มาจาก statement ไม่ต้องคีย์) · ฝากเงินสดเข้า SCB ใช้ปุ่มด้านบน</p>
 {% if can_edit and not deposit_locked %}
@@ -19,7 +19,7 @@
     <input type="hidden" name="bank_txn_id" value="{{ b.id }}">
     {% if cash_accts|length > 1 %}<label>บัญชีเงินสด <select name="cash_account_id">{% for a in cash_accts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>{% endif %}
     <span>{{ b.posted_at.date()|thaidate }} · {{ b.amount_satang|baht }}</span>
-    <button class="primary" type="submit">บันทึกเป็นฝากเงินสด</button>
+    <button type="submit">บันทึกเป็นฝากเงินสด</button>
   </form>
   {% else %}<p class="muted">ไม่มีรายการ C1 ที่ยังไม่จับคู่ในเดือนนี้</p>{% endfor %}
   <h3>ก่อน statement มา</h3>
@@ -37,10 +37,10 @@
 {% if can_edit %}
 <section class="card">
   <h2>เพิ่มรายการ</h2>
-  <form method="post" action="/expenses" class="row-form">
+  <form method="post" action="/expenses" class="form-grid">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% set t = none %}{% include "daily/_txn_fields.html" %}
-    <button class="primary" type="submit">เพิ่ม</button>
+    <div class="actions"><button class="primary" type="submit">เพิ่ม</button></div>
   </form>
 </section>
 {% endif %}
@@ -57,11 +57,11 @@
       <td data-label="หมวด">{{ t.category or '' }} {{ names.get(t.person_id, '') if t.person_id else '' }}</td>
       <td class="num" data-label="จำนวน">{{ money(t.amount_satang) }}</td>
       <td data-label="หมายเหตุ">{{ t.note or '' }}</td>
-      <td>{% if can_edit %}<details><summary>แก้ไข</summary>
-        <form method="post" action="/expenses/{{ t.id }}" class="row-form">
+      <td>{% if can_edit %}<details class="drill"><summary>แก้ไข</summary>
+        <form method="post" action="/expenses/{{ t.id }}" class="form-grid">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           {% include "daily/_txn_fields.html" %}
-          <button type="submit">บันทึก</button>
+          <div class="actions"><button type="submit">บันทึก</button></div>
         </form>
         <form method="post" action="/expenses/{{ t.id }}/delete" class="inline" hx-boost="true" hx-confirm="ลบรายการนี้?">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger" type="submit">ลบ</button>

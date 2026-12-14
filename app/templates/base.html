@@ -13,10 +13,21 @@
 <header class="topbar">
   <a class="brand" href="/">ทรายมูลสัตวแพทย์</a>
   <nav class="nav" aria-label="เมนูหลัก">
-    {% for label, path, admin_only in nav %}
-      {% if not admin_only or is_admin %}
-      <a href="{{ path }}" class="{{ 'active' if current_path == path or current_path.startswith(path ~ '/') or (path == '/month' and current_path.startswith('/today')) else '' }}">{{ label }}</a>
-      {% endif %}
+    {% for g in nav_groups %}
+    {% if g.key == 'system' %}
+    <div class="nav-group">
+      <details class="nav-menu">
+        <summary class="{{ 'active' if g.active }}">{{ g.label }} ▾</summary>
+        <div class="menu">
+          {% for i in g.links %}<a href="{{ i.path }}" class="{{ 'active' if i.active }}">{{ i.label }}</a>{% endfor %}
+        </div>
+      </details>
+    </div>
+    {% else %}
+    <div class="nav-group" role="group" aria-label="{{ g.label }}">
+      {% for i in g.links %}<a href="{{ i.path }}" class="{{ 'active' if i.active }}">{{ i.label }}</a>{% endfor %}
+    </div>
+    {% endif %}
     {% endfor %}
   </nav>
   <div class="userbox">

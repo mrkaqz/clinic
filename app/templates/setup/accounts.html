@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Setup · บัญชีเงิน{% endblock %}
 {% block content %}
-<h1>Setup</h1>
+<div class="page-head"><h1>Setup</h1></div>
 {% include "setup/_tabs.html" %}
 <section class="card">
   <h2>บัญชีเงิน</h2>
   <p class="muted small">ยอดยกมา ณ วันที่ยกมา (บาท) · ชื่อเจ้าของบัญชีใช้จับคู่การโอนระหว่างบัญชีตัวเองใน Statement</p>
   {% for a in accounts %}
     {% if is_admin %}
-    <form method="post" action="/setup/accounts/{{ a.id }}" class="row-form boxed">
+    <form method="post" action="/setup/accounts/{{ a.id }}" class="form-grid boxed">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label>ชื่อ <input name="name" value="{{ a.name }}" required maxlength="100"></label>
       <label>ประเภท
@@ -18,7 +18,7 @@
       <label>วันที่ยกมา <input type="date" name="opening_date" value="{{ a.opening_date.isoformat() if a.opening_date else '' }}"></label>
       <label>ชื่อเจ้าของบัญชี (โอนภายใน) <input name="owner_name" value="{{ a.owner_name_for_internal_transfers or '' }}" maxlength="200"></label>
       <label class="check"><input type="checkbox" name="active" {{ 'checked' if a.active }}> ใช้งาน</label>
-      <button type="submit">บันทึก</button>
+      <div class="actions"><button type="submit">บันทึก</button></div>
     </form>
     {% else %}
     <p><strong>{{ a.name }}</strong> ({{ a.kind.value }}) — ยอดยกมา {{ a.opening_balance_satang|baht }} ณ {{ a.opening_date|thaidate }}{% if not a.active %} <span class="badge warn">ปิด</span>{% endif %}</p>
@@ -30,7 +30,7 @@
 {% if is_admin %}
 <section class="card">
   <h2>เพิ่มบัญชี</h2>
-  <form method="post" action="/setup/accounts" class="row-form">
+  <form method="post" action="/setup/accounts" class="form-grid">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>ชื่อ <input name="name" required maxlength="100"></label>
     <label>ประเภท
@@ -39,7 +39,7 @@
     <label>ยอดยกมา <input name="opening_balance" inputmode="decimal" value="0.00"></label>
     <label>วันที่ยกมา <input type="date" name="opening_date"></label>
     <label>ชื่อเจ้าของบัญชี <input name="owner_name" maxlength="200"></label>
-    <button class="primary" type="submit">เพิ่ม</button>
+    <div class="actions"><button class="primary" type="submit">เพิ่ม</button></div>
   </form>
 </section>
 {% endif %}

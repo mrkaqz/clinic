@@ -48,25 +48,41 @@ def asset_url(name: str) -> str:
 
 templates.env.globals["asset_url"] = asset_url
 
-# (label, path, admin_only)
-NAV: list[tuple[str, str, bool]] = [
-    ("เดือนนี้", "/month", False),
-    ("รายจ่าย", "/expenses", False),
-    ("OT/PT", "/ot", False),
-    ("Statement", "/statements", False),
-    ("Payroll", "/payroll", False),
-    ("สรุปเดือน", "/summary", False),
-    ("ปันผล", "/dividends", False),
-    ("รายปี", "/yearly", False),
-    ("Dashboard", "/dashboard", False),
-    ("Setup", "/setup", False),
-    ("Users", "/users", True),
-    ("ปิดเดือน", "/close", True),
-    ("Audit", "/audit", True),
-    ("Backup", "/ops/backup", True),
-    ("OneDrive", "/ops/onedrive", True),
-    ("Loyverse", "/ops/loyverse", True),
+# (label, path, admin_only, group). Groups: daily = งานประจำ, report = รายงาน, system = ระบบ (dropdown).
+NAV_GROUPS: list[tuple[str, str]] = [("daily", "งานประจำ"), ("report", "รายงาน"), ("system", "ระบบ")]
+NAV: list[tuple[str, str, bool, str]] = [
+    ("เดือนนี้", "/month", False, "daily"),
+    ("รายจ่าย", "/expenses", False, "daily"),
+    ("OT/PT", "/ot", False, "daily"),
+    ("Statement", "/statements", False, "daily"),
+    ("สรุปเดือน", "/summary", False, "report"),
+    ("Payroll", "/payroll", False, "report"),
+    ("ปันผล", "/dividends", False, "report"),
+    ("รายปี", "/yearly", False, "report"),
+    ("Dashboard", "/dashboard", False, "report"),
+    ("Setup", "/setup", False, "system"),
+    ("Users", "/users", True, "system"),
+    ("ปิดเดือน", "/close", True, "system"),
+    ("Audit", "/audit", True, "system"),
+    ("Backup", "/ops/backup", True, "system"),
+    ("OneDrive", "/ops/onedrive", True, "system"),
+    ("Loyverse", "/ops/loyverse", True, "system"),
 ]
+
+
+def _nav_active(path: str, current: str) -> bool:
+    return current == path or current.startswith(path + "/") or (path == "/month" and current.startswith("/today"))
+
+
+def nav_groups(is_admin: bool, current: str) -> list[dict[str, Any]]:
+    """NAV filtered for the user and grouped for the topbar; each item/group carries its active flag."""
+    out: list[dict[str, Any]] = []
+    for key, label in NAV_GROUPS:
+        items = [{"label": lb, "path": p, "active": _nav_active(p, current)}
+                 for lb, p, admin_only, g in NAV if g == key and (is_admin or not admin_only)]
+        if items:
+            out.append({"key": key, "label": label, "links": items, "active": any(i["active"] for i in items)})
+    return out
 
 
 def pop_flash(request: Request) -> dict[str, str] | None:
@@ -93,6 +109,7 @@ def render(request: Request, name: str, ctx: dict[str, Any] | None = None, statu
         "can_edit": bool(user and user.role in (Role.admin, Role.editor)),
         "csrf_token": sess.csrf_token if sess else getattr(request.state, "pre_csrf", ""),
         "nav": NAV,
+        "nav_groups": nav_groups(bool(user and user.role == Role.admin), request.url.path),
         "current_path": request.url.path,
         "flash": pop_flash(request),
     }

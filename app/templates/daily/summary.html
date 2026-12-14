@@ -2,9 +2,8 @@
 {% from "daily/_macros.html" import month_bar, money %}
 {% block title %}สรุปเดือน{% endblock %}
 {% block content %}
-<h1>สรุปเดือน — {{ p.month_name }} {{ p.year_be }}</h1>
+<div class="page-head"><h1>สรุปเดือน — {{ p.month_name }} {{ p.year_be }}</h1><div class="page-actions"><a class="btn" href="/export/month.pdf?year={{ p.year_be }}&amp;month={{ p.month }}">ดาวน์โหลด PDF</a> <a class="btn" href="/export/month.xlsx?year={{ p.year_be }}&amp;month={{ p.month }}">ดาวน์โหลด Excel</a></div></div>
 {{ month_bar("/summary", p) }}
-<p><a class="chip" href="/export/month.pdf?year={{ p.year_be }}&amp;month={{ p.month }}">ดาวน์โหลด PDF</a> <a class="chip" href="/export/month.xlsx?year={{ p.year_be }}&amp;month={{ p.month }}">ดาวน์โหลด Excel</a></p>
 {% for w in rep.warnings %}<div class="flash error">{{ w }}</div>{% endfor %}
 {% if rep.unclassified_count %}
 <div class="flash error">มีรายการ statement ที่ยังไม่จัดหมวด {{ rep.unclassified_count }} รายการ — <a href="/statements">ไปจัดหมวดที่หน้า Statement</a></div>

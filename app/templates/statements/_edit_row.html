@@ -2,7 +2,7 @@
   <td colspan="7">
     <div class="small"><strong>{{ t.posted_at.strftime('%d/%m/%Y %H:%M') }}</strong> · {{ t.amount_satang|baht }} · {{ t.description or '' }}{% if t.note %} · NOTE: {{ t.note }}{% endif %}</div>
     {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
-    <form class="row-form" hx-post="/statements/txn/{{ t.id }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">
+    <form class="form-grid" hx-post="/statements/txn/{{ t.id }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="mode" value="{{ mode }}">
       <label>ประเภท
@@ -25,8 +25,8 @@
         <input type="date" name="attributed_date" value="{{ t.attributed_date.isoformat() }}">
       </label>
       {% if is_admin %}<label class="check"><input type="checkbox" name="save_rule"> จำเป็นกฎ</label>{% endif %}
-      <button type="submit" class="primary">บันทึก</button>
-      <button type="button" hx-get="/statements/txn/{{ t.id }}?mode={{ mode }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">ยกเลิก</button>
+      <div class="actions"><button type="button" hx-get="/statements/txn/{{ t.id }}?mode={{ mode }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">ยกเลิก</button>
+      <button type="submit" class="primary">บันทึก</button></div>
     </form>
   </td>
 </tr>
