@@ -93,6 +93,25 @@ def client_ip(request: Request) -> str:
     return peer
 
 
+def request_is_https(request: Request) -> bool:
+    """True if the browser used https: direct TLS, or a trusted proxy (Cloudflare Tunnel) says so."""
+    if request.url.scheme == "https":
+        return True
+    peer = request.client.host if request.client else "unknown"
+    settings = getattr(request.app.state, "settings", None)
+    networks = getattr(settings, "trusted_proxies", ()) if settings else ()
+    if not _in_networks(_as_ip(peer), networks):
+        return False
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    return proto == "https" or '"scheme":"https"' in request.headers.get("cf-visitor", "").replace(" ", "")
+
+
+def cookie_secure(request: Request) -> bool:
+    """Secure flag for cookies: forced by COOKIE_SECURE=true/false, else follow the request scheme."""
+    forced = getattr(request.app.state.settings, "cookie_secure", None)
+    return request_is_https(request) if forced is None else bool(forced)
+
+
 class FailureLimiter:
     """In-memory sliding-window limiter on failed logins per IP."""
 
@@ -161,7 +180,7 @@ def create_session(db: Session, request: Request, response: Response, user: User
         max_age=COOKIE_MAX_AGE,
         httponly=True,
         samesite="lax",
-        secure=request.app.state.settings.cookie_secure,
+        secure=cookie_secure(request),
         path="/",
     )
     return sess
@@ -173,7 +192,7 @@ def clear_session_cookie(request: Request, response: Response) -> None:
         path="/",
         httponly=True,
         samesite="lax",
-        secure=request.app.state.settings.cookie_secure,
+        secure=cookie_secure(request),
     )
 
 
@@ -276,7 +295,7 @@ def set_pre_csrf_cookie(request: Request, response: Response, token: str) -> Non
         token,
         httponly=True,
         samesite="lax",
-        secure=request.app.state.settings.cookie_secure,
+        secure=cookie_secure(request),
         path="/",
     )
 

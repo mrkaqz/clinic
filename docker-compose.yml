@@ -12,7 +12,7 @@ services:
       APP_ENV: prod
       APP_SECRET_KEY: ${APP_SECRET_KEY:?set APP_SECRET_KEY}
       BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
-      COOKIE_SECURE: "true"
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}   # auto: Secure cookies over https (Cloudflare), plain over http on the LAN
       SETUP_TOKEN: ${SETUP_TOKEN:-}
       TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}

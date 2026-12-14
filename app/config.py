@@ -16,6 +16,13 @@ def _bool(value: str | None, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _cookie_secure(value: str | None) -> bool | None:
+    """COOKIE_SECURE=true|false|auto (default auto)."""
+    if value is None or value.strip().lower() in {"", "auto"}:
+        return None
+    return _bool(value, True)
+
+
 def get_data_dir() -> Path:
     return Path(os.environ.get("DATA_DIR", "./data")).resolve()
 
@@ -24,7 +31,7 @@ def get_data_dir() -> Path:
 class Settings:
     data_dir: Path
     secret_key: str
-    cookie_secure: bool
+    cookie_secure: bool | None  # None = auto: Secure only when the request came in over https
     tz: str
     env: str
     trusted_proxies: tuple = ()
@@ -74,7 +81,7 @@ def get_settings() -> Settings:
     return Settings(
         data_dir=data_dir,
         secret_key=_load_secret(data_dir, env),
-        cookie_secure=_bool(os.environ.get("COOKIE_SECURE"), True),
+        cookie_secure=_cookie_secure(os.environ.get("COOKIE_SECURE")),
         tz=os.environ.get("TZ", "Asia/Bangkok"),
         env=env,
         trusted_proxies=parse_networks(os.environ.get("TRUSTED_PROXY_IPS") or DEFAULT_TRUSTED_PROXY_IPS),

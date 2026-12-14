@@ -11,7 +11,7 @@ Image: `ghcr.io/mrkaqz/clinic:latest` (amd64 + arm64).
 | `SETUP_TOKEN` | yes, for first start | Random string required by the first-admin page (`APP_ENV=prod`). Generate: `openssl rand -base64 24`. Can be removed once the admin exists. |
 | `TRUSTED_PROXY_IPS` | no | Comma list of IPs/CIDRs of your reverse proxy / cloudflared. Client-IP headers are trusted only from these. Default: loopback + private LAN ranges. |
 | `FORWARDED_ALLOW_IPS` | no | uvicorn `--forwarded-allow-ips`. Default `127.0.0.1`. |
-| `COOKIE_SECURE` | no | Default `true` (needs HTTPS, e.g. Cloudflare Tunnel). Set `false` only for plain-HTTP testing. |
+| `COOKIE_SECURE` | no | Default `auto`: Secure cookies when opened over HTTPS (Cloudflare Tunnel), plain cookies over HTTP on the LAN. `true`/`false` force it. |
 | `TZ` | no | Default `Asia/Bangkok`. |
 
 Data (SQLite database, uploaded files) is stored in the volume mounted at `/data`. Port on the host: `4000` (container listens on 8000; change the left side of `ports` in docker-compose.yml if 4000 is taken).

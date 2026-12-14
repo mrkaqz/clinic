@@ -284,3 +284,30 @@ def test_first_admin_prod_without_configured_token_refuses(tmp_path, monkeypatch
     _, r = _first_admin_post(c, "")
     assert r.status_code == 400
     appdb.dispose()
+
+
+def test_cookie_secure_auto_follows_scheme(tmp_path, monkeypatch):
+    """COOKIE_SECURE=auto: plain cookie over http on the LAN, Secure + HSTS behind an https proxy."""
+    from fastapi.testclient import TestClient
+    from app import db as appdb
+    from app.main import create_app
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "d"))
+    monkeypatch.setenv("APP_SECRET_KEY", "test-secret-key-test-secret-key")
+    monkeypatch.setenv("APP_ENV", "dev")
+    monkeypatch.setenv("COOKIE_SECURE", "auto")
+    monkeypatch.setenv("TRUSTED_PROXY_IPS", "127.0.0.0/8")
+    c = TestClient(create_app())
+    r = c.get("/login")
+    assert r.status_code == 200
+    set_cookie = r.headers.get("set-cookie", "")
+    assert set_cookie and "secure" not in set_cookie.lower()
+    assert "strict-transport-security" not in r.headers
+    # https://… direct
+    cs = TestClient(c.app, base_url="https://testserver")
+    r = cs.get("/login")
+    assert "secure" in r.headers.get("set-cookie", "").lower()
+    assert r.headers["strict-transport-security"] == "max-age=31536000"
+    # untrusted peer claiming https via header is ignored (TestClient peer is "testclient", not an IP)
+    r = c.get("/login", headers={"X-Forwarded-Proto": "https"})
+    assert "secure" not in r.headers.get("set-cookie", "").lower()
+    appdb.dispose()

@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import auth, db, maintenance, scheduler
 from app.config import Settings, get_settings
+from app.auth import request_is_https
 from app.routers import auth as auth_router
 from app.routers import daily, dashboard, exports, onedrive, ops, pages, setup, statements, users
 from app.web import STATIC_DIR, render
@@ -64,7 +65,7 @@ def create_app() -> FastAPI:
             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
             "script-src 'self'; frame-ancestors 'none'; form-action 'self'",
         )
-        if settings.cookie_secure:
+        if settings.cookie_secure is True or (settings.cookie_secure is None and request_is_https(request)):
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         if request.url.path not in ("/healthz",) and not request.url.path.startswith("/static"):
             response.headers.setdefault("Cache-Control", "no-store")
