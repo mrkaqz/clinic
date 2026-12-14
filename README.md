@@ -14,7 +14,7 @@ Image: `ghcr.io/mrkaqz/clinic:latest` (amd64 + arm64).
 | `COOKIE_SECURE` | no | Default `true` (needs HTTPS, e.g. Cloudflare Tunnel). Set `false` only for plain-HTTP testing. |
 | `TZ` | no | Default `Asia/Bangkok`. |
 
-Data (SQLite database, uploaded files) is stored in the volume mounted at `/data`. Port: `8000`.
+Data (SQLite database, uploaded files) is stored in the volume mounted at `/data`. Port on the host: `4000` (container listens on 8000; change the left side of `ports` in docker-compose.yml if 4000 is taken).
 
 ## Docker Compose
 
@@ -31,9 +31,9 @@ docker compose up -d
 1. Stacks > Add stack > Web editor, paste `docker-compose.yml`.
 2. Under Environment variables add `APP_SECRET_KEY`, `SETUP_TOKEN` (and optionally `BACKUP_PASSPHRASE`).
 3. Make sure the host folder for `./data` exists and is owned by uid 10001 (or use a named volume).
-4. Deploy the stack. App listens on `http://<host>:8000`.
+4. Deploy the stack. App listens on `http://<host>:4000`.
 
-Cloudflare Tunnel: point the public hostname at `http://<host>:8000`.
+Cloudflare Tunnel: point the public hostname at `http://<host>:4000`.
 
 Note: `TRUSTED_PROXY_IPS` defaults to trusting private LAN ranges (10/8, 172.16/12, 192.168/16, loopback); if your LAN is not trusted, set it to just the cloudflared host IP.
 
