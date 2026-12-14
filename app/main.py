@@ -16,7 +16,7 @@ from app.config import Settings, get_settings
 from app.auth import request_is_https
 from app.routers import auth as auth_router
 from app.routers import daily, dashboard, exports, onedrive, ops, pages, setup, statements, users
-from app.web import STATIC_DIR, render
+from app.web import STATIC_DIR, asset_hash, render
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -67,7 +67,15 @@ def create_app() -> FastAPI:
         )
         if settings.cookie_secure is True or (settings.cookie_secure is None and request_is_https(request)):
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
-        if request.url.path not in ("/healthz",) and not request.url.path.startswith("/static"):
+        path = request.url.path
+        if path.startswith("/static"):
+            if response.status_code != 200:
+                response.headers["Cache-Control"] = "no-store"
+            elif request.query_params.get("v") and request.query_params.get("v") == asset_hash(path[len("/static/"):]):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers["Cache-Control"] = "no-cache"
+        elif path != "/healthz":
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 

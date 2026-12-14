@@ -49,6 +49,13 @@ def thaidate(value: date | datetime | None, full_month: bool = False) -> str:
     return f"{value.day} {months[value.month - 1]} {to_be(value.year)}"
 
 
+def thaidate_short(value: date | datetime | None) -> str:
+    """date -> '1 ต.ค.' (no year)."""
+    if value is None:
+        return ""
+    return f"{value.day} {THAI_MONTHS_ABBR[value.month - 1]}"
+
+
 def thai_month_year(year_ad: int, month: int) -> str:
     return f"{THAI_MONTHS_FULL[month - 1]} {to_be(year_ad)}"
 
@@ -97,4 +104,5 @@ def register_filters(env) -> None:
     env.filters["baht"] = baht
     env.filters["baht_plain"] = baht_plain
     env.filters["thaidate"] = thaidate
+    env.filters["thaidate_short"] = thaidate_short
     env.filters["pct"] = bp_to_pct

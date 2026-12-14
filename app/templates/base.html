@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ title|default("บัญชีร้าน") }}{% endblock %} · ทรายมูลสัตวแพทย์</title>
-  <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/vendor/htmx.min.js" defer></script>
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="{{ asset_url('app.css') }}">
+  <script src="{{ asset_url('vendor/htmx.min.js') }}" defer></script>
+  <script src="{{ asset_url('app.js') }}" defer></script>
 </head>
 <body{% if user %} hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'{% endif %}>
 {% if user %}
@@ -28,7 +28,7 @@
   </div>
 </header>
 {% endif %}
-<main class="container">
+<main class="container{% block main_class %}{% endblock %}">
   {% if flash %}<div class="flash {{ flash.kind }}" role="status">{{ flash.message }}</div>{% endif %}
   {% block content %}{% endblock %}
 </main>

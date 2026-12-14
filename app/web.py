@@ -1,7 +1,9 @@
 """Jinja2 environment, nav and the `render` helper shared by all routers."""
 from __future__ import annotations
 
+import hashlib
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,31 @@ STATIC_DIR = BASE_DIR / "static"
 
 templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
 register_filters(templates.env)
+
+
+@lru_cache(maxsize=None)
+def _hash_for(name: str, mtime_ns: int) -> str:
+    return hashlib.sha1((STATIC_DIR / name).read_bytes()).hexdigest()[:10]
+
+
+def asset_hash(name: str) -> str | None:
+    """Content hash of a static file (re-computed when its mtime changes); None if not a file."""
+    try:
+        path = (STATIC_DIR / name).resolve()
+        path.relative_to(STATIC_DIR.resolve())
+        if not path.is_file():
+            return None
+        return _hash_for(name, path.stat().st_mtime_ns)
+    except (OSError, ValueError):
+        return None
+
+
+def asset_url(name: str) -> str:
+    """/static URL with a content hash so a changed asset always gets a fresh URL."""
+    return f"/static/{name}?v={asset_hash(name) or '0'}"
+
+
+templates.env.globals["asset_url"] = asset_url
 
 # (label, path, admin_only)
 NAV: list[tuple[str, str, bool]] = [

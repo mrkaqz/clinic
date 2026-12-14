@@ -12,11 +12,11 @@
 </form>
 {% endmacro %}
 
-{% macro status_badge(day) %}
+{% macro status_badge(day, short=False) %}
 {% if day.status == 'pending_statement' %}<span class="badge warn">รอ statement</span>
 {% elif day.status == 'missing_total' %}<span class="badge warn">ยังไม่คีย์</span>
 {% elif day.diff == 0 %}<span class="badge">ตรง</span>
-{% else %}<span class="badge warn">ต่าง {{ day.diff|baht }}</span>{% endif %}
+{% else %}<span class="badge warn">ต่าง{% if not short %} {{ day.diff|baht }}{% endif %}</span>{% endif %}
 {% endmacro %}
 
 {% macro money(v) %}<span class="{{ 'neg' if v is not none and v < 0 }}">{{ v|baht }}</span>{% endmacro %}

@@ -39,6 +39,6 @@
 </div>
 <p class="muted" id="chart-fallback" hidden>ไม่สามารถโหลดกราฟได้</p>
 <script type="application/json" id="dash-data">{{ data|tojson }}</script>
-<script src="/static/vendor/chart.umd.min.js" defer></script>
-<script src="/static/dashboard.js" defer></script>
+<script src="{{ asset_url('vendor/chart.umd.min.js') }}" defer></script>
+<script src="{{ asset_url('dashboard.js') }}" defer></script>
 {% endblock %}

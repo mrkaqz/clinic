@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "daily/_macros.html" import month_bar, status_badge, money %}
 {% block title %}เดือนนี้{% endblock %}
+{% block main_class %} wide{% endblock %}
 {% block content %}
 <h1>เดือนนี้ — {{ p.month_name }} {{ p.year_be }}</h1>
 {{ month_bar("/month", p) }}
@@ -28,7 +29,7 @@
         <input type="hidden" name="orig_us_{{ iso }}" value="{{ pv.o_us if pv else (r.us|baht_plain if r.us else '') }}">
         {% for dr in doctors %}{% set a0 = r.surgery_by_doctor.get(dr.id, 0) %}<input type="hidden" name="orig_surg_{{ dr.id }}_{{ iso }}" value="{{ pv.o_surg.get(dr.id, '') if pv else (a0|baht_plain if a0 > 0 else '') }}">{% endfor %}{% endset %}
       {% endif %}
-      <td data-label="วันที่" class="nowrap"><a href="/today?date={{ iso }}">{{ r.date|thaidate }}</a>{% if editable %}{{ orig_html }}{% endif %}</td>
+      <td data-label="วันที่" class="nowrap"><a href="/today?date={{ iso }}">{{ r.date|thaidate_short }}</a>{% if editable %}{{ orig_html }}{% endif %}</td>
       <td class="num" data-label="ยอดรวม">{% if editable %}<input class="grid-in" name="total_{{ iso }}" data-role="total" inputmode="decimal" autocomplete="off" aria-label="ยอดรวม {{ r.date|thaidate }}" value="{{ pv.total if pv else (r.keyed|baht_plain if r.keyed is not none else '') }}">{% else %}{{ r.keyed|baht if r.keyed is not none else '—' }}{% endif %}</td>
       {% for dr in doctors %}
       {% set amt = r.surgery_by_doctor.get(dr.id, 0) %}
@@ -41,7 +42,7 @@
       <td class="num" data-label="โอน">{{ r.transfers|baht }}</td>
       <td class="num" data-label="คืนเงิน">{{ r.refunds|baht }}</td>
       <td class="num" data-label="Diff">{{ money(r.diff) if r.diff is not none else '—' }}</td>
-      <td data-label="สถานะ">{{ status_badge(r) }}</td>
+      <td data-label="สถานะ">{{ status_badge(r, short=True) }}</td>
     </tr>
     {% endfor %}
     <tr class="total"><td>รวม</td><td class="num">{{ rep.income|baht }}</td>

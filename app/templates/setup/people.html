@@ -12,16 +12,18 @@
     {% for p in people %}
       {% if is_admin %}
       <tr>
-        <td colspan="5">
-          <form method="post" action="/setup/people/{{ p.id }}" class="row-form">
+        <td data-label="ชื่อ"><input class="cell-in" form="person-{{ p.id }}" name="name" value="{{ p.name }}" aria-label="ชื่อ" required maxlength="100"></td>
+        <td data-label="ชื่อที่แสดง"><input class="cell-in" form="person-{{ p.id }}" name="display_name" value="{{ p.display_name }}" aria-label="ชื่อที่แสดง" maxlength="100"></td>
+        <td data-label="บทบาท" class="nowrap">
+          <label class="check"><input type="checkbox" form="person-{{ p.id }}" name="is_partner" {{ 'checked' if p.is_partner }}> หุ้นส่วน</label>
+          <label class="check"><input type="checkbox" form="person-{{ p.id }}" name="is_doctor" {{ 'checked' if p.is_doctor }}> หมอผ่า</label>
+          <label class="check"><input type="checkbox" form="person-{{ p.id }}" name="is_staff" {{ 'checked' if p.is_staff }}> พนักงาน</label>
+          <label class="check"><input type="checkbox" form="person-{{ p.id }}" name="is_parttime" {{ 'checked' if p.is_parttime }}> PT</label>
+        </td>
+        <td data-label="ใช้งาน" class="nowrap"><label class="check"><input type="checkbox" form="person-{{ p.id }}" name="active" {{ 'checked' if p.active }}> ใช้งาน</label></td>
+        <td>
+          <form id="person-{{ p.id }}" method="post" action="/setup/people/{{ p.id }}" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input name="name" value="{{ p.name }}" aria-label="ชื่อ" required maxlength="100">
-            <input name="display_name" value="{{ p.display_name }}" aria-label="ชื่อที่แสดง" maxlength="100">
-            <label class="check"><input type="checkbox" name="is_partner" {{ 'checked' if p.is_partner }}> หุ้นส่วน</label>
-            <label class="check"><input type="checkbox" name="is_doctor" {{ 'checked' if p.is_doctor }}> หมอผ่า</label>
-            <label class="check"><input type="checkbox" name="is_staff" {{ 'checked' if p.is_staff }}> พนักงาน</label>
-            <label class="check"><input type="checkbox" name="is_parttime" {{ 'checked' if p.is_parttime }}> PT</label>
-            <label class="check"><input type="checkbox" name="active" {{ 'checked' if p.active }}> ใช้งาน</label>
             <button type="submit">บันทึก</button>
           </form>
         </td>
@@ -34,7 +36,7 @@
       </tr>
       {% endif %}
     {% else %}
-      <tr><td colspan="5" class="muted">ยังไม่มีบุคลากร</td></tr>
+      <tr><td colspan="{{ 5 if is_admin else 4 }}" class="muted">ยังไม่มีบุคลากร</td></tr>
     {% endfor %}
     </tbody>
   </table>
