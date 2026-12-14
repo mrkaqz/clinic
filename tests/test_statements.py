@@ -291,3 +291,39 @@ def test_upload_wrong_password_stores_nothing(ctx):
     with appdb.SessionLocal() as s:
         assert s.scalar(select(func.count()).select_from(StatementImport)) == 0
         assert s.scalar(select(func.count()).select_from(BankTxn)) == 0
+
+
+def test_remove_unwanted_row_keeps_balance_and_survives_reimport(ctx, make_client):
+    c, acc = ctx
+    with appdb.SessionLocal() as s:
+        svc.import_parsed(s, acc, stmt(), _user(s))
+        s.commit()
+        tid = s.scalar(select(BankTxn.id).where(BankTxn.note == "ซื้อของแปลก").order_by(BankTxn.posted_at))
+    assert "/remove" in c.get("/statements/review").text
+    viewer = make_client(Role.viewer)
+    assert viewer.post(f"/statements/txn/{tid}/remove", data={"csrf_token": csrf(viewer)}).status_code == 403
+    r = c.post(f"/statements/txn/{tid}/remove?mode=review", data={"csrf_token": csrf(c)})
+    assert r.status_code == 200 and r.text.strip() == ""  # gone from the review queue
+    with appdb.SessionLocal() as s:
+        t = s.get(BankTxn, tid)
+        assert t.txn_class == TxnClass.ignored and t.manually_set
+        n = s.scalar(select(func.count()).select_from(BankTxn))
+        # re-importing the same statement neither duplicates rows nor brings the removed row back
+        res = svc.import_parsed(s, acc, stmt(), _user(s))
+        s.commit()
+        assert res.rows_added == 0 and s.scalar(select(func.count()).select_from(BankTxn)) == n
+        assert s.get(BankTxn, tid).txn_class == TxnClass.ignored
+    assert f'id="txn-{tid}"' not in c.get("/statements/review").text
+    # still listed (and fixable) on the all-transactions tab
+    assert "ลบออก (ไม่นับ)" in c.get(f"/statements/txns?account={acc}&ym=2026-08&class=ignored").text
+
+
+def test_expenses_page_lists_statement_debits(ctx):
+    c, acc = ctx
+    with appdb.SessionLocal() as s:
+        svc.import_parsed(s, acc, stmt(), _user(s))
+        s.commit()
+    r = c.get("/expenses?ym=2026-08")
+    assert r.status_code == 200
+    assert "เงินออกจาก statement SCB" in r.text and "ซื้อของแปลก" in r.text
+    assert c.get("/statements/txns?ym=2026-08").status_code == 200

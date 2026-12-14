@@ -44,6 +44,7 @@ CLASS_LABELS = {
     "payroll": "เงินเดือน/PT",
     "advance_dividend": "เบิกปันผล",
     "refund": "คืนเงินลูกค้า",
+    "ignored": "ลบออก (ไม่นับ)",
     "unclassified": "รอจัดหมวด",
 }
 CLASS_ORDER = list(CLASS_LABELS)
@@ -290,6 +291,25 @@ async def txn_save(txn_id: int, request: Request, db: Session = Depends(get_db),
     resp = _row_response(request, txn, db, mode, edit=False)
     resp.headers.update(headers)
     return resp
+
+
+@router.post("/txn/{txn_id}/remove")
+def txn_remove(txn_id: int, request: Request, mode: str = "review", db: Session = Depends(get_db),
+               user: User = Depends(auth.require_editor)):
+    """'Delete' an unwanted statement row: mark it ignored. The row is kept so the SCB balance still matches
+    the bank and a re-import of the same statement does not bring it back; it counts nowhere else."""
+    txn = db.get(BankTxn, txn_id)
+    if txn is None:
+        raise HTTPException(404, "ไม่พบรายการ")
+    try:
+        svc.reclassify(db, txn_id, TxnClass.ignored, None, None, None, user)
+        db.commit()
+    except HTTPException as exc:
+        db.rollback()
+        return _row_response(request, db.get(BankTxn, txn_id), db, mode, True, str(exc.detail), 403)
+    if mode == "review":
+        return HTMLResponse("")
+    return _row_response(request, db.get(BankTxn, txn_id), db, mode, edit=False)
 
 
 # ====================================================================== rules

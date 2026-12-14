@@ -67,6 +67,7 @@ class TxnClass(str, enum.Enum):
     payroll = "payroll"
     advance_dividend = "advance_dividend"
     refund = "refund"
+    ignored = "ignored"  # removed by the user: kept only so the bank balance and re-import dedupe stay right
     unclassified = "unclassified"
 
 

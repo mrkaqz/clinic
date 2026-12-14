@@ -19,6 +19,12 @@ from app.web import render
 
 router = APIRouter()
 
+CLASS_TH = {
+    "maemanee": "Mae Manee", "customer_transfer": "ลูกค้าโอน", "internal": "โอนระหว่างบัญชี",
+    "expense": "รายจ่าย", "payroll": "เงินเดือน/PT", "advance_dividend": "เบิกปันผล",
+    "refund": "คืนเงินลูกค้า", "ignored": "ลบออก (ไม่นับ)", "unclassified": "รอจัดหมวด",
+}
+
 CLASS_CHOICES = [
     (TxnClass.expense, "รายจ่าย"),
     (TxnClass.refund, "คืนเงินลูกค้า"),
@@ -65,6 +71,9 @@ def expenses_page(request: Request, ym: str | None = None, year: int | None = No
     cats = [c.name for c in db.scalars(select(ExpenseCategory).order_by(ExpenseCategory.sort, ExpenseCategory.id))]
     partners = list(db.scalars(select(Person).where(Person.is_partner.is_(True), Person.active.is_(True))
                                .order_by(Person.id)))
+    bank_rows = list(db.scalars(select(BankTxn).where(BankTxn.attributed_date.between(first, last),
+                                                      BankTxn.amount_satang < 0)
+                                .order_by(BankTxn.posted_at, BankTxn.id)))
     cash = rep.balance("cash")
     counts = list(db.scalars(select(CashCount).where(CashCount.date.between(first, last)).order_by(CashCount.date, CashCount.id)))
     sys_close = {d.day: d.closing for d in cash.days} if cash else {}
@@ -73,6 +82,8 @@ def expenses_page(request: Request, ym: str | None = None, year: int | None = No
         "acc_names": acc_names, "cats": cats, "partners": partners, "names": rep.names,
         "classes": CLASS_CHOICES, "c1": _unmatched_c1(db, first, last), "cash": cash, "counts": counts,
         "sys_close": sys_close, "default_date": first.isoformat(),
+        "bank_rows": bank_rows, "class_th": CLASS_TH,
+        "bank_out": -sum(b.amount_satang for b in bank_rows if b.txn_class == TxnClass.expense),
         "total_in": sum(r.amount_satang for r in rows if r.amount_satang > 0),
         "total_out": -sum(r.amount_satang for r in rows if r.amount_satang < 0),
     })

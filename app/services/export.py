@@ -32,7 +32,8 @@ FONT_DIR = STATIC_DIR / "fonts"
 CLASS_TH = {
     TxnClass.maemanee: "แม่มณี", TxnClass.customer_transfer: "ลูกค้าโอน", TxnClass.internal: "โอนภายใน",
     TxnClass.expense: "รายจ่าย", TxnClass.payroll: "เงินเดือน", TxnClass.advance_dividend: "เบิกปันผล",
-    TxnClass.refund: "คืนเงินลูกค้า", TxnClass.unclassified: "ยังไม่จัดหมวด",
+    TxnClass.refund: "คืนเงินลูกค้า", TxnClass.ignored: "ลบออก (ไม่นับ)",
+    TxnClass.unclassified: "ยังไม่จัดหมวด",
 }
 STATUS_TH = {"ok": "ปกติ", "pending_statement": "รอ statement", "missing_total": "ยังไม่คีย์"}
 KIND_TH = {"salary": "เงินเดือน", "surgery": "ผ่าตัด", "us": "Ultrasound", "ot": "OT/ลา", "pt": "Part-time"}

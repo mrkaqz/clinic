@@ -14,5 +14,7 @@
   <td data-label="นับเป็นวันที่">
     {% if t.txn_class.value == 'maemanee' %}QR {{ t.attributed_date.strftime('%d/%m') }}{% else %}{{ t.attributed_date|thaidate }}{% endif %}
   </td>
-  <td>{% if can_edit %}<button type="button" hx-get="/statements/txn/{{ t.id }}/edit?mode={{ mode }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">แก้ไข</button>{% endif %}</td>
+  <td>{% if can_edit %}<button type="button" hx-get="/statements/txn/{{ t.id }}/edit?mode={{ mode }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML">แก้ไข</button>
+    {% if t.txn_class.value != 'ignored' %}<button type="button" class="danger" hx-post="/statements/txn/{{ t.id }}/remove?mode={{ mode }}" hx-target="#txn-{{ t.id }}" hx-swap="outerHTML"
+      hx-confirm="ลบรายการนี้ออก? (ไม่นับเป็นรายรับ/รายจ่าย แต่ยังเก็บไว้ให้ยอดคงเหลือตรงกับธนาคาร และนำเข้าซ้ำจะไม่กลับมา — แก้คืนได้ที่แท็บรายการทั้งหมด)">ลบ</button>{% endif %}{% endif %}</td>
 </tr>

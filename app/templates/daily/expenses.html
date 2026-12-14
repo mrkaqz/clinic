@@ -24,7 +24,7 @@
     <tr>
       <td data-label="วันที่">{{ t.date|thaidate }}</td>
       <td data-label="บัญชี">{{ acc_names.get(t.account_id) }}{% if t.counter_account_id %} → {{ acc_names.get(t.counter_account_id) }}{% endif %}</td>
-      <td data-label="ประเภท">{{ t.txn_class.value }}</td>
+      <td data-label="ประเภท">{{ class_th.get(t.txn_class.value, t.txn_class.value) }}</td>
       <td data-label="หมวด">{{ t.category or '' }} {{ names.get(t.person_id, '') if t.person_id else '' }}</td>
       <td class="num" data-label="จำนวน">{{ money(t.amount_satang) }}</td>
       <td data-label="หมายเหตุ">{{ t.note or '' }}</td>
@@ -39,6 +39,24 @@
         </form></details>{% endif %}</td>
     </tr>
     {% else %}<tr><td colspan="7" class="muted">ยังไม่มีรายการ</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="card table-wrap">
+  <h2>เงินออกจาก statement SCB ({{ bank_rows|length }}) · นับเป็นรายจ่าย {{ bank_out|baht }}</h2>
+  <p class="muted small">มาจากการนำเข้า statement — แก้หมวด/ลบออกได้ที่ <a href="/statements/txns?ym={{ p.ym }}">หน้า Statement</a></p>
+  <table>
+    <thead><tr><th>วันที่</th><th>รายการ</th><th>ประเภท</th><th>หมวด/ผู้เกี่ยวข้อง</th><th class="num">จำนวน</th></tr></thead>
+    <tbody>
+    {% for b in bank_rows %}
+    <tr>
+      <td data-label="วันที่">{{ b.attributed_date|thaidate }}</td>
+      <td data-label="รายการ" class="wrap">{{ b.description or '' }}{% if b.note %}<br><span class="muted small">NOTE: {{ b.note }}</span>{% endif %}</td>
+      <td data-label="ประเภท"><span class="badge{{ ' warn' if b.txn_class.value == 'unclassified' }}">{{ class_th.get(b.txn_class.value, b.txn_class.value) }}</span></td>
+      <td data-label="หมวด">{{ b.category or '' }} {{ names.get(b.person_id, '') if b.person_id else '' }}</td>
+      <td class="num" data-label="จำนวน">{{ money(b.amount_satang) }}</td>
+    </tr>
+    {% else %}<tr><td colspan="5" class="muted">ยังไม่มีรายการจาก statement เดือนนี้</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>
