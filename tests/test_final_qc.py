@@ -92,7 +92,7 @@ def test_jobs_skip_while_restoring(admin_client, app, monkeypatch):
     monkeypatch.setattr(scheduler, "run_backup_now", lambda *a, **k: calls.append(1))
     monkeypatch.setattr(scheduler, "purge_sessions", lambda: calls.append(2) or 0)
     from app.services import loyverse
-    monkeypatch.setattr(loyverse, "sync", lambda *a, **k: calls.append(3))
+    monkeypatch.setattr(loyverse, "auto_sync", lambda *a, **k: calls.append(3))
     s = app.state.settings
     with maintenance.maintenance_lock:
         scheduler.job_backup(s)

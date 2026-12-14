@@ -8,7 +8,7 @@ import re
 import shutil
 import sqlite3
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -192,7 +192,7 @@ def job_loyverse(s: Settings) -> None:
         with appdb.SessionLocal() as db:
             if not settings_store.is_set(db, loyverse.TOKEN_KEY):
                 return
-            loyverse.sync(db, s.secret_key, days=7)  # records its own status
+            loyverse.auto_sync(db, s.secret_key)  # records its own status
     except loyverse.LoyverseError as exc:
         log.warning("loyverse sync: %s", exc)
     except Exception:
@@ -236,8 +236,9 @@ def start(settings: Settings) -> BackgroundScheduler | None:
     if _scheduler is not None:
         return _scheduler
     sch = BackgroundScheduler(timezone="Asia/Bangkok")
-    sch.add_job(job_loyverse, "interval", minutes=30, args=[settings], id="loyverse", max_instances=1,
-                coalesce=True, misfire_grace_time=600)
+    sch.add_job(job_loyverse, "interval", minutes=60, args=[settings], id="loyverse", max_instances=1,
+                coalesce=True, misfire_grace_time=600,
+                next_run_time=datetime.now(sch.timezone) + timedelta(seconds=60))
     sch.add_job(job_backup, "cron", hour=2, minute=30, args=[settings], id="backup", max_instances=1,
                 coalesce=True, misfire_grace_time=3600)
     sch.add_job(job_purge, "cron", hour=3, minute=0, args=[settings], id="purge_sessions", max_instances=1,

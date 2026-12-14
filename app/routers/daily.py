@@ -15,8 +15,8 @@ from app.formatting import baht_plain, parse_baht, thaidate
 from app.locks import assert_month_open, is_month_closed
 from app.models import DailyIncome, Person, Role, SurgeryEntry, UsEntry, User
 from app.routers import expenses, ot, reports
-from app.routers._common import back, parse_date, parse_ym, period
-from app.services import ledger
+from app.routers._common import back, job_status, parse_date, parse_ym, period
+from app.services import ledger, loyverse
 from app.timeutil import today_bkk
 from app.web import render, templates
 
@@ -194,7 +194,9 @@ def _month_page(request: Request, db: Session, user: User, y: int, m: int, error
     can_edit = user.role in (Role.admin, Role.editor)
     locked = closed and user.role != Role.admin
     editable = can_edit and not locked
+    lv = job_status(db, request, loyverse.JOB)
     return render(request, "daily/month_edit.html", {
+        "loyverse_fail": lv if lv and not lv.get("ok") else None,
         "title": "เดือนนี้", "rep": rep, "p": period(db, y, m), "doctors": doctors, "names": rep.names,
         "editable": editable, "can_edit": can_edit, "closed": closed, "locked": can_edit and locked, "errors": errors or [],
         "posted": posted or {}, "today": today_bkk(),

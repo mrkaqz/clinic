@@ -17,8 +17,8 @@ from app.audit import log_change
 from app.db import get_db
 from app.formatting import THAI_MONTHS_FULL
 from app.models import AuditLog, MonthClose, User
-from app.routers._common import back
-from app.services import jobstatus, ledger, loyverse, onedrive, restore, snapshot
+from app.routers._common import back, job_status as _status, local_time as _local_time
+from app.services import ledger, loyverse, onedrive, restore, snapshot
 from app.timeutil import BKK, today_bkk
 from app.web import check_date, render
 
@@ -30,24 +30,6 @@ def _safe_next(path: str | None, default: str) -> str:
     if path and path.startswith("/") and not path.startswith("//") and "\\" not in path and "\n" not in path:
         return path
     return default
-
-
-def _local_time(value: str | None) -> str:
-    """ISO UTC string -> 'dd/mm/yyyy(พ.ศ.) HH:MM' in Bangkok time."""
-    if not value:
-        return "-"
-    try:
-        dt = datetime.fromisoformat(value).replace(tzinfo=None) + timedelta(hours=7)
-    except ValueError:
-        return value
-    return f"{dt.day:02d}/{dt.month:02d}/{dt.year + 543} {dt:%H:%M}"
-
-
-def _status(db: Session, request: Request, job: str) -> dict | None:
-    st = jobstatus.get(db, job, request.app.state.settings.secret_key)
-    if st:
-        st = {**st, "at_local": _local_time(st.get("at"))}
-    return st
 
 
 # ====================================================================== Loyverse
@@ -71,6 +53,10 @@ def loyverse_page(request: Request, db: Session = Depends(get_db), user: User = 
         "token_set": token_set, "types": types, "types_error": types_error,
         "using_default": not selected, "status": _status(db, request, loyverse.JOB),
         "default_from": (today - timedelta(days=30)).isoformat(), "default_to": today.isoformat(),
+        "months": list(reversed(loyverse.month_statuses(db, secret))),
+        "start_month": "%04d-%02d" % loyverse.get_start_month(db, secret),
+        "start_month_label": loyverse.month_label(*loyverse.get_start_month(db, secret)),
+        "max_month": today.strftime("%Y-%m"),
     })
 
 
@@ -91,6 +77,16 @@ async def loyverse_settings(request: Request, db: Session = Depends(get_db),
         ids = [str(v).strip() for v in form.getlist("cash_id") if str(v).strip()]
         settings_store.set_setting(db, loyverse.CASH_IDS_KEY, ",".join(ids), secret)
         changed["cash_payment_type_ids"] = ",".join(ids) or "(ค่าเริ่มต้น: ชนิด CASH)"
+    start_raw = str(form.get("start_month", "")).strip()
+    if start_raw:
+        parsed = loyverse.parse_month(start_raw) if len(start_raw) == 7 else None
+        cur = today_bkk()
+        if parsed is None or parsed < (2020, 1) or parsed > (cur.year, cur.month):
+            db.rollback()
+            return back(db, request, "/ops/loyverse", "เดือนเริ่มซิงค์ไม่ถูกต้อง (ต้องอยู่ระหว่าง 2020-01 ถึงเดือนปัจจุบัน)", "error")
+        if start_raw != "%04d-%02d" % loyverse.get_start_month(db, secret):
+            settings_store.set_setting(db, loyverse.START_MONTH_KEY, start_raw, secret)
+            changed["start_month"] = start_raw
     log_change(db, user, "update", "app_setting", "loyverse", None, changed)  # token never logged
     db.commit()
     return back(db, request, "/ops/loyverse", "บันทึกการตั้งค่า Loyverse แล้ว")
@@ -103,10 +99,10 @@ async def loyverse_sync_now(request: Request, db: Session = Depends(get_db),
     target = _safe_next(str(form.get("next", "")), "/month")
     secret = request.app.state.settings.secret_key
     try:
-        res = await run_in_threadpool(loyverse.sync, db, secret, 7)
+        msg = await run_in_threadpool(loyverse.auto_sync, db, secret, backlog=False)
     except loyverse.LoyverseError as exc:
         return back(db, request, target, str(exc), "error")
-    return back(db, request, target, res.message())
+    return back(db, request, target, msg)
 
 
 @router.post("/ops/loyverse/resync")
@@ -127,6 +123,32 @@ async def loyverse_resync(request: Request, db: Session = Depends(get_db),
                {"from": first, "to": last, "receipts": res.receipts})
     db.commit()
     return back(db, request, "/ops/loyverse", res.message())
+
+
+@router.post("/ops/loyverse/month")
+async def loyverse_month_resync(request: Request, db: Session = Depends(get_db),
+                                user: User = Depends(auth.require_admin)):
+    form = await request.form()
+    try:
+        year, month = int(str(form.get("year", ""))), int(str(form.get("month", "")))
+        if not (2020 <= year <= 2200 and 1 <= month <= 12):
+            raise ValueError
+        if date(year, month, 1) > today_bkk():
+            raise ValueError
+    except ValueError:
+        return back(db, request, "/ops/loyverse", "เดือนไม่ถูกต้อง", "error")
+    if (year, month) in loyverse.closed_months(db):
+        return back(db, request, "/ops/loyverse",
+                    f"เดือน {loyverse.month_label(year, month)} ปิดงวดแล้ว ซิงค์ไม่ได้ (เปิดเดือนก่อน)", "error")
+    secret = request.app.state.settings.secret_key
+    try:
+        res = await run_in_threadpool(loyverse.sync_month, db, secret, year, month)
+    except loyverse.LoyverseError as exc:
+        return back(db, request, "/ops/loyverse", str(exc), "error")
+    log_change(db, user, "resync", "loyverse", f"{year}-{month:02d}", None,
+               {"month": f"{year}-{month:02d}", "receipts": res.receipts})
+    db.commit()
+    return back(db, request, "/ops/loyverse", f"{loyverse.month_label(year, month)}: {res.message()}")
 
 
 # ====================================================================== month close

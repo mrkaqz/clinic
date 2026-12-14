@@ -2,6 +2,7 @@
 {% block title %}Loyverse{% endblock %}
 {% block content %}
 <h1>Loyverse</h1>
+{% if status and not status.ok %}<div class="flash error" role="alert">ซิงค์ Loyverse ล้มเหลว ({{ status.at_local }}): {{ status.message }}</div>{% endif %}
 <section class="card">
   <h2>สถานะซิงค์</h2>
   {% if status %}
@@ -12,7 +13,27 @@
     <input type="hidden" name="next" value="/ops/loyverse">
     <button class="primary" type="submit" {{ '' if token_set else 'disabled' }}>ซิงค์ตอนนี้</button>
   </form>
-  <span class="muted small">ระบบซิงค์ย้อนหลัง 7 วันอัตโนมัติทุก 30 นาที</span>
+  <span class="muted small">ซิงค์อัตโนมัติทุกชั่วโมง: เดือนปัจจุบันทุกครั้ง และเดือนก่อนหน้าที่ยังไม่ครบทีละ 3 เดือน — เดือนที่ซิงค์ครบแล้วจะไม่ซิงค์ซ้ำ (กดซิงค์เดือนนั้นใหม่ได้) — ใบเสร็จที่ถูกยกเลิกหลังจากเดือนนั้นจบเกิน 7 วัน จะอัปเดตได้เมื่อกด 'ซิงค์เดือนนี้ใหม่' เท่านั้น<br>ปุ่ม 'ซิงค์ตอนนี้' ซิงค์เฉพาะเดือนปัจจุบัน (และเดือนก่อนในช่วง 7 วันแรก) — เดือนก่อนหน้าที่ค้างอยู่จะถูกเติมโดยงานอัตโนมัติรายชั่วโมง หรือกด 'ซิงค์เดือนนี้ใหม่' ที่เดือนนั้น</span>
+</section>
+<section class="card">
+  <h2>เดือนที่ซิงค์</h2>
+  <p class="muted small">ถ้าซิงค์แล้วได้ใบเสร็จแต่ยอดเงินสดเป็น 0 ให้ตรวจ Payment type ที่นับเป็นเงินสด; ถ้าได้ 0 ใบเสร็จ ให้ตรวจว่า token เป็นของร้านที่ถูกต้อง</p>
+  <table>
+    <thead><tr><th>เดือน</th><th>สถานะ</th><th>วันที่มีข้อมูล</th><th>ใบเสร็จ</th><th>เงินสดรวม (บาท)</th><th></th></tr></thead>
+    <tbody>
+    {% for m in months %}
+    <tr>
+      <td>{{ m.label }}</td><td>{{ m.state }}</td><td>{{ m.days }}</td><td>{{ m.receipts }}</td><td>{{ m.cash_satang | baht }}</td>
+      <td>{% if not m.closed %}
+        <form method="post" action="/ops/loyverse/month" class="inline" hx-boost="true" hx-confirm="ซิงค์เดือน {{ m.label }} ใหม่ ใช่หรือไม่?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="year" value="{{ m.year }}"><input type="hidden" name="month" value="{{ m.month }}">
+          <button type="submit" {{ '' if token_set else 'disabled' }}>ซิงค์เดือนนี้ใหม่</button>
+        </form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
 </section>
 <section class="card">
   <h2>ตั้งค่า</h2>
@@ -22,6 +43,9 @@
       <input type="password" name="token" autocomplete="off" placeholder="{{ 'ตั้งค่าแล้ว (เว้นว่างเพื่อคงเดิม)' if token_set else 'ยังไม่ได้ตั้งค่า' }}">
     </label>
     {% if token_set %}<label class="check"><input type="checkbox" name="clear_token"> ล้าง token</label>{% endif %}
+    <label>เดือนเริ่มซิงค์ย้อนหลัง (ปัจจุบัน: {{ start_month_label }})
+      <input type="month" name="start_month" value="{{ start_month }}" min="2020-01" max="{{ max_month }}">
+    </label>
     <h3>Payment type ที่นับเป็นเงินสด</h3>
     {% if types_error %}<div class="flash error">{{ types_error }}</div>{% endif %}
     {% if types %}

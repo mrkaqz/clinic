@@ -4,6 +4,7 @@
 {% block content %}
 <h1>เดือนนี้ — {{ p.month_name }} {{ p.year_be }}</h1>
 {{ month_bar("/month", p) }}
+{% if loyverse_fail %}<div class="flash error" role="status">ซิงค์ Loyverse ล้มเหลวล่าสุด ({{ loyverse_fail.at_local }}): {{ loyverse_fail.message }}{% if is_admin %} — <a href="/ops/loyverse">ตรวจสอบที่หน้า Loyverse</a>{% endif %}</div>{% endif %}
 {% for e in errors %}<div class="flash error" role="alert">{{ e }}</div>{% endfor %}
 {% if closed and not locked and can_edit %}<div class="flash" role="status">เดือนนี้ปิดงวดแล้ว (Admin แก้ไขได้)</div>{% endif %}
 {% if locked %}<div class="flash error" role="status">เดือนนี้ปิดงวดแล้ว แก้ไขไม่ได้ (ติดต่อ Admin)</div>{% endif %}

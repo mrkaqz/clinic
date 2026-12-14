@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import settings_store
+from app.formatting import THAI_MONTHS_ABBR
 from app.models import LoyverseDaily, LoyverseReceipt, MonthClose
 from app.services import jobstatus
 from app.timeutil import BKK, today_bkk, utcnow
@@ -24,6 +25,10 @@ API_BASE = "https://api.loyverse.com/v1.0"
 TOKEN_KEY = "loyverse_token"
 CASH_IDS_KEY = "loyverse_cash_payment_type_ids"
 JOB = "loyverse_sync"
+START_MONTH_KEY = "loyverse_start_month"
+SYNCED_MONTHS_KEY = "loyverse_synced_months"
+MAX_MONTHS_PER_RUN = 3
+SETTLE_DAYS = 7  # a month is "done" once it ended at least this many days ago
 MAX_ATTEMPTS = 4
 _sync_lock = threading.Lock()
 
@@ -152,7 +157,7 @@ def selected_cash_ids(db: Session, secret_key: str) -> list[str]:
 
 
 # ------------------------------------------------------------------ sync
-def _closed_months(db: Session) -> set[tuple[int, int]]:
+def closed_months(db: Session) -> set[tuple[int, int]]:
     return {(r.year, r.month) for r in db.scalars(select(MonthClose))}
 
 
@@ -160,6 +165,19 @@ def _local_window(first: date, last: date) -> tuple[datetime, datetime]:
     start = datetime(first.year, first.month, first.day, tzinfo=BKK).astimezone(timezone.utc)
     end = datetime(last.year, last.month, last.day, tzinfo=BKK).astimezone(timezone.utc) + timedelta(days=1)
     return start, end
+
+
+def _guarded(db: Session, secret_key: str, days: int, first: date | None, last: date | None) -> SyncResult:
+    """Run ``_sync`` translating unexpected errors; rolls back on failure. Never records status."""
+    try:
+        return _sync(db, secret_key, days, first, last)
+    except LoyverseError:
+        db.rollback()
+        raise
+    except Exception as exc:  # unexpected: log type only, never the token
+        db.rollback()
+        log.exception("loyverse sync failed")
+        raise LoyverseError(f"ข้อผิดพลาดภายใน ({type(exc).__name__})") from None
 
 
 def sync(db: Session, secret_key: str, days: int = 7, *, first: date | None = None,
@@ -172,20 +190,190 @@ def sync(db: Session, secret_key: str, days: int = 7, *, first: date | None = No
         raise LoyverseError("กำลังซิงค์อยู่ กรุณารอสักครู่")
     try:
         try:
-            result = _sync(db, secret_key, days, first, last)
+            result = _guarded(db, secret_key, days, first, last)
         except LoyverseError as exc:
-            db.rollback()
             jobstatus.record(db, JOB, False, str(exc), secret_key)
             raise
-        except Exception as exc:  # unexpected: log type only, never the token
-            db.rollback()
-            log.exception("loyverse sync failed")
-            jobstatus.record(db, JOB, False, f"ข้อผิดพลาดภายใน ({type(exc).__name__})", secret_key)
-            raise LoyverseError(f"ข้อผิดพลาดภายใน ({type(exc).__name__})") from None
         jobstatus.record(db, JOB, True, result.message(), secret_key)
         return result
     finally:
         _sync_lock.release()
+
+
+# ------------------------------------------------------------------ month-based sync
+def month_label(year: int, month: int) -> str:
+    return f"{THAI_MONTHS_ABBR[month - 1]} {year + 543}"
+
+
+def _ym(year: int, month: int) -> str:
+    return f"{year:04d}-{month:02d}"
+
+
+def parse_month(text: str | None) -> tuple[int, int] | None:
+    try:
+        y_s, m_s = (text or "").strip().split("-")
+        y, m = int(y_s), int(m_s)
+    except ValueError:
+        return None
+    return (y, m) if 1900 <= y <= 2200 and 1 <= m <= 12 else None
+
+
+def _shift(year: int, month: int, delta: int) -> tuple[int, int]:
+    idx = year * 12 + (month - 1) + delta
+    return idx // 12, idx % 12 + 1
+
+
+def default_start_month() -> tuple[int, int]:
+    return today_bkk().year, 1
+
+
+def get_start_month(db: Session, secret_key: str) -> tuple[int, int]:
+    parsed = parse_month(settings_store.get_setting(db, START_MONTH_KEY, secret_key))
+    return parsed or default_start_month()
+
+
+def synced_months(db: Session, secret_key: str) -> set[tuple[int, int]]:
+    raw = settings_store.get_setting(db, SYNCED_MONTHS_KEY, secret_key) or ""
+    out = set()
+    for part in raw.split(","):
+        p = parse_month(part)
+        if p:
+            out.add(p)
+    return out
+
+
+def _save_synced(db: Session, secret_key: str, months: set[tuple[int, int]]) -> None:
+    settings_store.set_setting(db, SYNCED_MONTHS_KEY, ",".join(_ym(y, m) for y, m in sorted(months)), secret_key)
+
+
+def _month_range(year: int, month: int, today: date) -> tuple[date, date, date]:
+    first = date(year, month, 1)
+    ny, nm = _shift(year, month, 1)
+    month_last = date(ny, nm, 1) - timedelta(days=1)
+    return first, month_last, min(month_last, today)
+
+
+def _sync_month_unlocked(db: Session, secret_key: str, year: int, month: int) -> SyncResult:
+    """Sync one month and (when settled) mark it synced; commits. No status recorded."""
+    today = today_bkk()
+    first, month_last, last = _month_range(year, month, today)
+    if first > today:
+        raise LoyverseError("ยังไม่ถึงเดือนนี้")
+    result = _guarded(db, secret_key, 0, first, last)
+    if month_last <= today - timedelta(days=SETTLE_DAYS):
+        done = synced_months(db, secret_key)
+        done.add((year, month))
+        _save_synced(db, secret_key, done)
+    db.commit()
+    return result
+
+
+def sync_month(db: Session, secret_key: str, year: int, month: int) -> SyncResult:
+    """Sync ``[1st of month, min(month end, today)]``; mark the month synced if it ended >= 7 days ago."""
+    if not _sync_lock.acquire(blocking=False):
+        raise LoyverseError("กำลังซิงค์อยู่ กรุณารอสักครู่")
+    try:
+        try:
+            result = _sync_month_unlocked(db, secret_key, year, month)
+        except LoyverseError as exc:
+            jobstatus.record(db, JOB, False, f"ซิงค์ {month_label(year, month)} ไม่สำเร็จ: {exc}", secret_key)
+            raise
+        jobstatus.record(db, JOB, True, f"{month_label(year, month)}: {result.message()}", secret_key)
+        return result
+    finally:
+        _sync_lock.release()
+
+
+def pending_months(db: Session, secret_key: str, today: date | None = None) -> list[tuple[int, int]]:
+    """Past months (start month .. previous month) not yet synced and not closed, oldest first."""
+    today = today or today_bkk()
+    start = get_start_month(db, secret_key)
+    prev = _shift(today.year, today.month, -1)
+    done, closed = synced_months(db, secret_key), closed_months(db)
+    out, cur = [], start
+    while cur <= prev:
+        if cur not in done and cur not in closed:
+            out.append(cur)
+        cur = _shift(*cur, 1)
+    return out
+
+
+def auto_sync(db: Session, secret_key: str, *, backlog: bool = True) -> str:
+    """Hourly job / "sync now": current month, early-month recheck of the previous month, then up to
+    ``MAX_MONTHS_PER_RUN`` pending past months (oldest first; skipped when ``backlog`` is False).
+    A closed current month is skipped. Records one overall status; returns it."""
+    if not settings_store.is_set(db, TOKEN_KEY):
+        raise LoyverseError("ยังไม่ได้ตั้งค่า Loyverse token")
+    if not _sync_lock.acquire(blocking=False):
+        raise LoyverseError("กำลังซิงค์อยู่ กรุณารอสักครู่")
+    try:
+        today = today_bkk()
+        cur = (today.year, today.month)
+        prev = _shift(*cur, -1)
+        closed = closed_months(db)
+        step = cur
+        try:
+            main = None if cur in closed else _sync_month_unlocked(db, secret_key, *cur)
+            handled = {cur}
+            back: list[tuple[int, int]] = []
+            if today.day <= SETTLE_DAYS and prev not in synced_months(db, secret_key) and prev not in closed:
+                step = prev
+                _sync_month_unlocked(db, secret_key, *prev)
+                handled.add(prev)
+                back.append(prev)
+            pending = [m for m in pending_months(db, secret_key, today) if m not in handled]
+            todo = pending[:MAX_MONTHS_PER_RUN] if backlog else []
+            for ym in todo:
+                step = ym
+                _sync_month_unlocked(db, secret_key, *ym)
+                back.append(ym)
+        except LoyverseError as exc:
+            msg = f"ซิงค์ {month_label(*step)} ไม่สำเร็จ: {exc}"
+            jobstatus.record(db, JOB, False, msg, secret_key)
+            raise LoyverseError(msg) from None
+        msg = (f"ซิงค์ {month_label(*cur)} ({main.receipts} ใบเสร็จ)" if main is not None
+               else f"เดือน {month_label(*cur)} ปิดงวดแล้ว ไม่ซิงค์")
+        if back:
+            msg += " · ย้อนหลัง " + ", ".join(month_label(*m) for m in back)
+        left = len(pending) - len(todo)
+        if left > 0 and backlog:
+            msg += f" · เหลือรอ {left} เดือน"
+        jobstatus.record(db, JOB, True, msg, secret_key)
+        return msg
+    finally:
+        _sync_lock.release()
+
+
+def month_statuses(db: Session, secret_key: str) -> list[dict]:
+    """One row per month from the start month to the current month, for the admin page."""
+    today = today_bkk()
+    cur = (today.year, today.month)
+    prev = _shift(*cur, -1)
+    done, closed = synced_months(db, secret_key), closed_months(db)
+    out, ym = [], get_start_month(db, secret_key)
+    while ym <= cur:
+        first = date(ym[0], ym[1], 1)
+        ny, nm = _shift(*ym, 1)
+        days, total = db.execute(
+            select(func.count(), func.coalesce(func.sum(LoyverseDaily.cash_satang), 0))
+            .where(LoyverseDaily.date >= first, LoyverseDaily.date < date(ny, nm, 1))).one()
+        if ym in closed:
+            state = "ปิดงวดแล้ว"
+        elif ym == cur:
+            state = "เดือนปัจจุบัน (ซิงค์ทุกชั่วโมง)"
+        elif ym in done:
+            state = "ซิงค์ครบแล้ว"
+        elif ym == prev and today.day <= SETTLE_DAYS:
+            state = "รอครบ 7 วัน (ซิงค์ทุกชั่วโมง)"
+        else:
+            state = "รอซิงค์"
+        rcount = db.scalar(select(func.count()).select_from(LoyverseReceipt)
+                           .where(LoyverseReceipt.date >= first, LoyverseReceipt.date < date(ny, nm, 1))) or 0
+        out.append({"year": ym[0], "month": ym[1], "receipts": int(rcount), "label": month_label(*ym), "state": state,
+                    "closed": ym in closed, "synced": ym in done, "current": ym == cur,
+                    "days": int(days), "cash_satang": int(total)})
+        ym = (ny, nm)
+    return out
 
 
 def _sync(db: Session, secret_key: str, days: int, first: date | None, last: date | None) -> SyncResult:
@@ -204,7 +392,7 @@ def _sync(db: Session, secret_key: str, days: int, first: date | None, last: dat
     start_utc, end_utc = _local_window(first, last)
     receipts = fetch_receipts(token, start_utc, end_utc)
 
-    closed = _closed_months(db)
+    closed = closed_months(db)
     result = SyncResult()
     affected: set[date] = set()
     skipped: set[date] = set()

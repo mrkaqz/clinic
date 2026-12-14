@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app import auth
 from app.formatting import THAI_MONTHS_FULL
 from app.models import YearConfig
+from app.services import jobstatus
 from app.timeutil import today_bkk
 from app.web import check_date
 
@@ -87,3 +88,22 @@ def parse_year_month(year: int | None, month: int | None) -> tuple[int, int]:
     if not 1 <= month <= 12:
         raise HTTPException(400, "เดือนไม่ถูกต้อง")
     return year_be - 543, month
+
+
+def local_time(value: str | None) -> str:
+    """ISO UTC string -> 'dd/mm/yyyy(พ.ศ.) HH:MM' in Bangkok time."""
+    if not value:
+        return "-"
+    try:
+        dt = datetime.fromisoformat(value).replace(tzinfo=None) + timedelta(hours=7)
+    except ValueError:
+        return value
+    return f"{dt.day:02d}/{dt.month:02d}/{dt.year + 543} {dt:%H:%M}"
+
+
+def job_status(db: Session, request: Request, job: str) -> dict | None:
+    """Last-run status of a background job (with a local-time string), or None."""
+    st = jobstatus.get(db, job, request.app.state.settings.secret_key)
+    if st:
+        st = {**st, "at_local": local_time(st.get("at"))}
+    return st
