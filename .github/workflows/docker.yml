@@ -65,3 +65,20 @@ jobs:
             -e DATA_DIR=/tmp/d -e APP_ENV=dev -e DISABLE_SCHEDULER=1 \
             -v "$PWD/scripts:/scripts:ro" \
             "$IMG" python /scripts/pdf_smoke.py
+      - name: Startup test with a fresh bind-mounted data folder (amd64)
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          IMG=$(echo "$TAGS" | grep -m1 ':sha-')
+          D="$RUNNER_TEMP/data-$RANDOM"   # does not exist yet: Docker creates it root-owned, like ./data on the Pi
+          docker run -d --name startup-test --platform linux/amd64 -p 18000:8000 \
+            -e APP_SECRET_KEY=ci-startup-secret-key-0123456789abcdef -e SETUP_TOKEN=ci \
+            -v "$D:/data" "$IMG"
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/healthz; then echo; ok=1; break; fi
+            sleep 2
+          done
+          docker logs startup-test 2>&1 | tail -40
+          docker exec startup-test sh -c 'id; ls -ln /data'
+          docker rm -f startup-test
+          [ "${ok:-}" = 1 ] || { echo "app did not become healthy"; exit 1; }

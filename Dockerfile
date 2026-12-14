@@ -24,7 +24,7 @@ WORKDIR /app
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
-USER appuser
+# Starts as root only to chown DATA_DIR (bind mounts are created root-owned), then drops to appuser.
 VOLUME ["/data"]
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
@@ -32,4 +32,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # uvicorn only rewrites the client address for peers in FORWARDED_ALLOW_IPS (default: loopback only).
 # The login limiter does its own check against TRUSTED_PROXY_IPS (see app/auth.py).
 ENV FORWARDED_ALLOW_IPS=127.0.0.1
+ENTRYPOINT ["python", "-m", "app.entrypoint"]
 CMD ["sh", "-c", "exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""]
