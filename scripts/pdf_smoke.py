@@ -55,7 +55,9 @@ def check_month_pdf() -> None:
     assert out.stat().st_size > 1000, f"month pdf too small: {out.stat().st_size}"
     text, fonts = extract(out)
     print("month pdf fonts:", fonts)
-    assert "สิงหาคม" in text, "month name missing from the month PDF"
+    print("month pdf text sample:", repr(text[:200]))
+    # pdfminer may reorder Thai combining vowels (e.g. the ิ in สิงหาคม), so check mark-free fragments
+    assert "2569" in text and "หาคม" in text, "month label missing from the month PDF"
     assert any("Sarabun" in f for f in fonts), f"Sarabun not embedded in month PDF: {fonts}"
 
 
