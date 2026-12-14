@@ -13,6 +13,7 @@ os.environ.setdefault("APP_ENV", "dev")
 os.environ.setdefault("APP_SECRET_KEY", "ci-smoke-secret-key-ci-smoke-secret")
 os.environ.setdefault("DISABLE_SCHEDULER", "1")
 Path(os.environ["DATA_DIR"]).mkdir(parents=True, exist_ok=True)
+sys.path.insert(0, os.getcwd())  # image WORKDIR /app holds the app package
 
 import pdfplumber  # noqa: E402
 from weasyprint import HTML  # noqa: E402
