@@ -5,14 +5,17 @@ from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import auth
 from app.audit import log_change
 from app.db import get_db
 from app.formatting import parse_baht
-from app.locks import assert_month_open
-from app.models import (Account, AccountKind, AccountTxn, BankTxn, CashCount, DividendAdvance, ExpenseCategory, Person, TxnClass, User)
+from app.locks import assert_month_open, is_month_closed
+from app.models import (Account, AccountKind, AccountTxn, BankTxn, CashCount, DividendAdvance, ExpenseCategory, Person, Role,
+                        TxnClass, User)
+from app.timeutil import today_bkk
 from app.routers._common import back, parse_date, parse_ym, period
 from app.services import ledger
 from app.web import render
@@ -50,7 +53,7 @@ def _ym(d: date) -> str:
 def _unmatched_c1(db: Session, first: date, last: date, keep_id: int | None = None) -> list[BankTxn]:
     used = set(db.scalars(select(AccountTxn.bank_txn_id).where(AccountTxn.bank_txn_id.is_not(None))))
     rows = db.scalars(select(BankTxn).where(
-        BankTxn.code == "C1", BankTxn.amount_satang > 0,
+        BankTxn.code == "C1", BankTxn.amount_satang > 0, BankTxn.txn_class == TxnClass.internal,
         BankTxn.posted_at >= datetime.combine(first, time.min),
         BankTxn.posted_at < datetime.combine(last + timedelta(days=1), time.min),
     ).order_by(BankTxn.posted_at))
@@ -77,11 +80,16 @@ def expenses_page(request: Request, ym: str | None = None, year: int | None = No
     cash = rep.balance("cash")
     counts = list(db.scalars(select(CashCount).where(CashCount.date.between(first, last)).order_by(CashCount.date, CashCount.id)))
     sys_close = {d.day: d.closing for d in cash.days} if cash else {}
+    cash_accts = [a for a in accounts if a.kind == AccountKind.cash]
+    scb_accts = [a for a in accounts if a.kind == AccountKind.scb]
+    deposit_locked = user.role != Role.admin and is_month_closed(db, first)
     return render(request, "daily/expenses.html", {
         "title": "รายการเงิน", "p": period(db, y, m), "rep": rep, "rows": rows, "accounts": accounts, "src_accounts": src_accounts,
         "acc_names": acc_names, "cats": cats, "partners": partners, "names": rep.names,
         "classes": CLASS_CHOICES, "c1": _unmatched_c1(db, first, last), "cash": cash, "counts": counts,
         "sys_close": sys_close, "default_date": first.isoformat(),
+        "deposit_date": min(max(today_bkk(), first), last).isoformat(),
+        "cash_accts": cash_accts, "scb_accts": scb_accts, "deposit_locked": deposit_locked,
         "bank_rows": bank_rows, "class_th": CLASS_TH,
         "bank_out": -sum(b.amount_satang for b in bank_rows if b.txn_class == TxnClass.expense),
         "total_in": sum(r.amount_satang for r in rows if r.amount_satang > 0),
@@ -163,17 +171,70 @@ def _parse(db: Session, form, keep_txn_id: int | None = None) -> dict:
     }
 
 
-@router.post("/expenses")
-async def txn_create(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_editor)):
-    v = _parse(db, await request.form())
+def _create_txn(db: Session, user: User, form) -> AccountTxn:
+    """Validate (via _parse), check the month lock, insert, audit and commit one account_txn."""
+    v = _parse(db, form)
     assert_month_open(db, v["date"], user)
     t = AccountTxn(created_by=user.id, **v)
-    db.add(t)
-    db.flush()
+    try:
+        with db.begin_nested():  # savepoint: a lost race must not expire the request's session/user objects
+            db.add(t)
+            db.flush()
+    except IntegrityError:
+        raise HTTPException(400, "รายการ statement นี้จับคู่แล้ว")
     ledger.sync_dividend_advance(db, t)
     log_change(db, user, "create", "account_txn", t.id, None, _snap(t))
     db.commit()
+    return t
+
+
+@router.post("/expenses")
+async def txn_create(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_editor)):
+    t = _create_txn(db, user, await request.form())
     return back(db, request, f"/expenses?ym={_ym(t.date)}", "บันทึกรายการแล้ว")
+
+
+@router.post("/expenses/deposit")
+async def deposit_create(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_editor)):
+    """Shortcut: cash deposited into SCB = cash out / internal / counter SCB, optionally matched to a C1 row."""
+    form = await request.form()
+
+    def pick(kind: AccountKind, field: str) -> int:
+        raw = str(form.get(field, "")).strip()
+        if raw:
+            try:
+                a = db.get(Account, int(raw))
+            except ValueError:
+                a = None
+            if a is None or a.kind != kind or not a.active:
+                raise HTTPException(400, "บัญชีไม่ถูกต้อง")
+            return a.id
+        ids = list(db.scalars(select(Account.id).where(Account.kind == kind, Account.active.is_(True)).order_by(Account.id)))
+        if len(ids) != 1:
+            raise HTTPException(400, "กรุณาเลือกบัญชี")
+        return ids[0]
+
+    data = {"account_id": str(pick(AccountKind.cash, "cash_account_id")), "direction": "out", "txn_class": "internal",
+            "counter_account_id": "",
+            "date": str(form.get("date", "")), "amount": str(form.get("amount", "")),
+            "bank_txn_id": str(form.get("bank_txn_id", "")).strip(), "note": ""}
+    if data["bank_txn_id"]:
+        try:
+            b = db.get(BankTxn, int(data["bank_txn_id"]))
+        except ValueError:
+            b = None
+        if b is None or b.code != "C1" or b.amount_satang <= 0 or b.txn_class != TxnClass.internal:
+            raise HTTPException(400, "รายการ statement ไม่ถูกต้อง")
+        scb_row = db.get(Account, b.account_id)
+        if scb_row is None or scb_row.kind != AccountKind.scb:
+            raise HTTPException(400, "รายการ statement ไม่ถูกต้อง")
+        data["counter_account_id"] = str(scb_row.id)
+        data["date"] = b.posted_at.date().isoformat()
+        data["amount"] = f"{b.amount_satang // 100}.{b.amount_satang % 100:02d}"
+    if not data["counter_account_id"]:
+        data["counter_account_id"] = str(pick(AccountKind.scb, "scb_account_id"))
+    t = _create_txn(db, user, data)
+    return back(db, request, f"/expenses?ym={_ym(t.date)}", "บันทึกการฝากเงินสดแล้ว")
 
 
 @router.post("/expenses/cash-count")

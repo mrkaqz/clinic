@@ -27,6 +27,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -319,7 +320,10 @@ class AccountTxn(Base):
     """Manual money movement on an account. amount_satang signed: + in, - out."""
 
     __tablename__ = "account_txn"
-    __table_args__ = (Index("ix_account_txn_account_date", "account_id", "date"),)
+    __table_args__ = (
+        Index("ix_account_txn_account_date", "account_id", "date"),
+        Index("uq_account_txn_bank_txn", "bank_txn_id", unique=True, sqlite_where=text("bank_txn_id IS NOT NULL")),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))

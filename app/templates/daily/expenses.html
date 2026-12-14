@@ -4,7 +4,36 @@
 {% block content %}
 <h1>รายการเงิน (บันทึกเอง) — {{ p.month_name }} {{ p.year_be }}</h1>
 {{ month_bar("/expenses", p) }}
-<p class="muted small">รายจ่ายจาก statement SCB นำเข้าที่หน้า Statement — หน้านี้สำหรับรายการเงินสด/ธนาคารอื่น/โอนเงินสดฝากธนาคาร ฝากเข้า SCB: เลือกบัญชีเงินสด + โอนระหว่างบัญชี + เงินออก + ปลายทาง SCB / ถอนจาก SCB: เงินสด + โอนระหว่างบัญชี + เงินเข้า + ปลายทาง SCB (ฝั่ง SCB มาจาก statement ไม่ต้องคีย์)</p>
+<p class="muted small">รายจ่ายจาก statement SCB นำเข้าที่หน้า Statement — หน้านี้สำหรับรายการเงินสด/ธนาคารอื่น/โอนระหว่างบัญชี ถอนจาก SCB: เงินสด + โอนระหว่างบัญชี + เงินเข้า + ปลายทาง SCB (ฝั่ง SCB มาจาก statement ไม่ต้องคีย์) · ฝากเงินสดเข้า SCB ใช้ปุ่มด้านบน</p>
+{% if can_edit and not deposit_locked %}
+<section class="card">
+  <h2>ฝากเงินสดเข้า SCB</h2>
+  {% if not cash_accts or not scb_accts %}
+  <p class="muted">ยังไม่มีบัญชีเงินสดหรือบัญชี SCB ที่ใช้งานอยู่ — ตั้งค่าที่หน้า Setup ก่อน</p>
+  {% else %}
+  <p class="muted small">ฝั่ง SCB มาจาก statement อยู่แล้ว ไม่ต้องคีย์ซ้ำ — รายการนี้ลดยอดเงินสดเท่านั้น ไม่นับเป็นรายรับ/รายจ่าย</p>
+  <h3>จาก statement (รายการ C1 ที่ยังไม่จับคู่)</h3>
+  {% for b in c1 %}
+  <form method="post" action="/expenses/deposit" class="row-form boxed" data-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="bank_txn_id" value="{{ b.id }}">
+    {% if cash_accts|length > 1 %}<label>บัญชีเงินสด <select name="cash_account_id">{% for a in cash_accts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>{% endif %}
+    <span>{{ b.posted_at.date()|thaidate }} · {{ b.amount_satang|baht }}</span>
+    <button class="primary" type="submit">บันทึกเป็นฝากเงินสด</button>
+  </form>
+  {% else %}<p class="muted">ไม่มีรายการ C1 ที่ยังไม่จับคู่ในเดือนนี้</p>{% endfor %}
+  <h3>ก่อน statement มา</h3>
+  <form method="post" action="/expenses/deposit" class="row-form boxed" data-once>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if cash_accts|length > 1 %}<label>บัญชีเงินสด <select name="cash_account_id">{% for a in cash_accts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>{% endif %}
+    {% if scb_accts|length > 1 %}<label>บัญชี SCB <select name="scb_account_id">{% for a in scb_accts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>{% endif %}
+    <label>วันที่ <input type="date" name="date" value="{{ deposit_date }}" required></label>
+    <label>จำนวน (บาท) <input name="amount" inputmode="decimal" required></label>
+    <button class="primary" type="submit">บันทึกฝาก</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
 {% if can_edit %}
 <section class="card">
   <h2>เพิ่มรายการ</h2>

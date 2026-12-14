@@ -65,6 +65,15 @@
     if (el.matches && el.matches("select[name=txn_class]")) applyEnableFor(el.closest("form") || document);
   });
 
+  // data-once on a form: disable its submit buttons after the first submit (no double click).
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (!f.matches || !f.matches("form[data-once]")) return;
+    setTimeout(function () {
+      f.querySelectorAll("button[type=submit],input[type=submit]").forEach(function (b) { b.disabled = true; });
+    }, 0);
+  });
+
   function init(root) {
     applyEnableFor(root);
     (root || document).querySelectorAll("table[data-grid] tr[data-day]").forEach(recompute);
