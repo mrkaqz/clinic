@@ -100,7 +100,7 @@ async def loyverse_settings(request: Request, db: Session = Depends(get_db),
 async def loyverse_sync_now(request: Request, db: Session = Depends(get_db),
                             user: User = Depends(auth.require_editor)):
     form = await request.form()
-    target = _safe_next(str(form.get("next", "")), "/today")
+    target = _safe_next(str(form.get("next", "")), "/month")
     secret = request.app.state.settings.secret_key
     try:
         res = await run_in_threadpool(loyverse.sync, db, secret, 7)

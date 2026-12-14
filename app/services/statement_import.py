@@ -338,6 +338,8 @@ def reclassify(
         cls = TxnClass.expense  # a category was picked but the type left at "รอจัดหมวด": it is an expense
     if person_id is None:
         person_id = guess_person(db, cls, txn.note, txn.description)
+    if cls not in PERSON_CLASSES:
+        person_id = None
     new_date = attributed_date or txn.attributed_date
 
     assert_month_open(db, txn.attributed_date, user)

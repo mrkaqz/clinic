@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "daily/_macros.html" import month_bar, status_badge, money %}
+{% block title %}เดือนนี้{% endblock %}
+{% block content %}
+<h1>เดือนนี้ — {{ p.month_name }} {{ p.year_be }}</h1>
+{{ month_bar("/month", p) }}
+{% for e in errors %}<div class="flash error" role="alert">{{ e }}</div>{% endfor %}
+{% if closed and not locked and can_edit %}<div class="flash" role="status">เดือนนี้ปิดงวดแล้ว (Admin แก้ไขได้)</div>{% endif %}
+{% if locked %}<div class="flash error" role="status">เดือนนี้ปิดงวดแล้ว แก้ไขไม่ได้ (ติดต่อ Admin)</div>{% endif %}
+<form method="post" action="/month/save">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="ym" value="{{ p.ym }}">
+  {% for dr in doctors %}<input type="hidden" name="doc" value="{{ dr.id }}">{% endfor %}
+  <section class="card table-wrap">
+  <table class="grid-table" data-grid>
+    <thead><tr><th>วันที่</th><th class="num">ยอดรวม</th>
+      {% for dr in doctors %}<th class="num">ผ่าตัด {{ dr.display_name }}</th>{% endfor %}
+      <th class="num">US</th><th class="num">รักษา</th><th class="num">Loyverse</th><th class="num">Mae Manee</th>
+      <th class="num">โอน</th><th class="num">คืนเงิน</th><th class="num">Diff</th><th>สถานะ</th></tr></thead>
+    <tbody>
+    {% for r in rep.days %}
+    {% set iso = r.date.isoformat() %}
+    {% set pv = posted.get(iso) %}
+    <tr data-day="{{ iso }}">
+      {% if editable %}
+      {% set orig_html %}<input type="hidden" name="orig_total_{{ iso }}" value="{{ pv.o_total if pv else (r.keyed|baht_plain if r.keyed is not none else '') }}">
+        <input type="hidden" name="orig_us_{{ iso }}" value="{{ pv.o_us if pv else (r.us|baht_plain if r.us else '') }}">
+        {% for dr in doctors %}{% set a0 = r.surgery_by_doctor.get(dr.id, 0) %}<input type="hidden" name="orig_surg_{{ dr.id }}_{{ iso }}" value="{{ pv.o_surg.get(dr.id, '') if pv else (a0|baht_plain if a0 > 0 else '') }}">{% endfor %}{% endset %}
+      {% endif %}
+      <td data-label="วันที่" class="nowrap"><a href="/today?date={{ iso }}">{{ r.date|thaidate }}</a>{% if editable %}{{ orig_html }}{% endif %}</td>
+      <td class="num" data-label="ยอดรวม">{% if editable %}<input class="grid-in" name="total_{{ iso }}" data-role="total" inputmode="decimal" autocomplete="off" aria-label="ยอดรวม {{ r.date|thaidate }}" value="{{ pv.total if pv else (r.keyed|baht_plain if r.keyed is not none else '') }}">{% else %}{{ r.keyed|baht if r.keyed is not none else '—' }}{% endif %}</td>
+      {% for dr in doctors %}
+      {% set amt = r.surgery_by_doctor.get(dr.id, 0) %}
+      <td class="num" data-label="ผ่าตัด {{ dr.display_name }}">{% if editable %}<input class="grid-in" name="surg_{{ dr.id }}_{{ iso }}" data-role="surg" inputmode="decimal" autocomplete="off" aria-label="ผ่าตัด {{ dr.display_name }} {{ r.date|thaidate }}" value="{{ pv.surg.get(dr.id, '') if pv else (amt|baht_plain if amt > 0 else '') }}">{% else %}{{ amt|baht }}{% endif %}</td>
+      {% endfor %}
+      <td class="num" data-label="US">{% if editable %}<input class="grid-in" name="us_{{ iso }}" data-role="us" inputmode="decimal" autocomplete="off" aria-label="US {{ r.date|thaidate }}" value="{{ pv.us if pv else (r.us|baht_plain if r.us else '') }}">{% else %}{{ r.us|baht }}{% endif %}</td>
+      <td class="num" data-label="รักษา"><span data-role="treat">{{ money(r.treatment) if r.treatment is not none else '—' }}</span></td>
+      <td class="num" data-label="Loyverse">{{ r.loyverse|baht }}</td>
+      <td class="num" data-label="Mae Manee">{{ r.maemanee|baht if r.maemanee is not none else '—' }}</td>
+      <td class="num" data-label="โอน">{{ r.transfers|baht }}</td>
+      <td class="num" data-label="คืนเงิน">{{ r.refunds|baht }}</td>
+      <td class="num" data-label="Diff">{{ money(r.diff) if r.diff is not none else '—' }}</td>
+      <td data-label="สถานะ">{{ status_badge(r) }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total"><td>รวม</td><td class="num">{{ rep.income|baht }}</td>
+      {% for dr in doctors %}<td class="num">{{ rep.surgery_by_doctor.get(dr.id, 0)|baht }}</td>{% endfor %}
+      <td class="num">{{ rep.us_total|baht }}</td><td class="num">{{ rep.treatment_total|baht }}</td><td></td><td></td><td></td>
+      <td class="num">{{ rep.refunds|baht }}</td><td class="num">{{ money(rep.recon_diff) }}</td>
+      <td>{% if rep.pending_days %}<span class="badge warn">รอ statement {{ rep.pending_days }} วัน</span>{% endif %}</td></tr>
+    </tbody>
+  </table>
+  </section>
+  {% if editable %}
+  <p><button type="submit" class="primary">บันทึกทั้งเดือน</button>
+    <span class="muted small">กด Enter หรือ ↓/↑ เพื่อเลื่อนลงช่องถัดไปในคอลัมน์เดียวกัน · หมายเหตุและการแก้ไขหลายรายการแก้ได้ที่หน้ารายวัน (คลิกวันที่)</span></p>
+  {% elif not can_edit %}<p class="muted small">คุณมีสิทธิ์ดูอย่างเดียว</p>{% endif %}
+</form>
+{% endblock %}

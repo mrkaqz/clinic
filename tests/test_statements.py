@@ -348,3 +348,19 @@ def test_person_guessed_from_note_and_category_implies_expense(ctx):
         svc.reclassify(s, odd.id, "unclassified", "ของใช้", None, None, u)
         s.commit()
         assert s.get(BankTxn, odd.id).txn_class == TxnClass.expense
+
+
+def test_reclassify_clears_person_for_non_person_class(ctx):
+    _, acc = ctx
+    with appdb.SessionLocal() as s:
+        u = _user(s)
+        nat = _person(s, "แนท")
+        svc.import_parsed(s, acc, stmt(), u)
+        s.commit()
+        t = s.scalars(select(BankTxn).where(BankTxn.note == "ซื้อของแปลก")).first()
+        svc.reclassify(s, t.id, "expense", "อื่นๆ", nat, None, u)
+        s.commit()
+        assert s.get(BankTxn, t.id).person_id is None
+        svc.reclassify(s, t.id, "advance_dividend", None, nat, None, u)
+        s.commit()
+        assert s.get(BankTxn, t.id).person_id == nat

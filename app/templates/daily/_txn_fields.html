@@ -5,7 +5,7 @@
 <label>จำนวน (บาท) <input name="amount" value="{{ (t.amount_satang|abs)|baht_plain if t else '' }}" inputmode="decimal" required></label>
 <label>ประเภท <select name="txn_class">{% for c, label in classes %}<option value="{{ c.value }}" {{ 'selected' if t and t.txn_class == c }}>{{ label }}</option>{% endfor %}</select></label>
 <label>หมวด (เฉพาะรายจ่าย) <select name="category"><option value="">—</option>{% for c in cats %}<option {{ 'selected' if t and t.category == c }}>{{ c }}</option>{% endfor %}</select></label>
-<label>หุ้นส่วน (เฉพาะเบิกปันผล) <select name="person_id"><option value="">—</option>{% for q in partners %}<option value="{{ q.id }}" {{ 'selected' if t and t.person_id == q.id }}>{{ q.display_name }}</option>{% endfor %}</select></label>
+<label>หุ้นส่วน (เฉพาะเบิกปันผล) <select name="person_id" data-enable-for="advance_dividend"><option value="">—</option>{% for q in partners %}<option value="{{ q.id }}" {{ 'selected' if t and t.person_id == q.id }}>{{ q.display_name }}</option>{% endfor %}</select></label>
 <label>บัญชีปลายทาง (เฉพาะโอน) <select name="counter_account_id"><option value="">—</option>{% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if t and t.counter_account_id == a.id }}>{{ a.name }}</option>{% endfor %}</select></label>
 <label>จับคู่ statement (C1 TELL) <select name="bank_txn_id"><option value="">—</option>{% for b in c1 %}<option value="{{ b.id }}" {{ 'selected' if t and t.bank_txn_id == b.id }}>{{ b.posted_at.date()|thaidate }} {{ b.amount_satang|baht }}</option>{% endfor %}</select></label>
 <label>หมายเหตุ <input name="note" value="{{ t.note or '' if t else '' }}" maxlength="200"></label>

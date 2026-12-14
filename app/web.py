@@ -23,7 +23,7 @@ register_filters(templates.env)
 
 # (label, path, admin_only)
 NAV: list[tuple[str, str, bool]] = [
-    ("วันนี้", "/today", False),
+    ("เดือนนี้", "/month", False),
     ("รายจ่าย", "/expenses", False),
     ("OT/PT", "/ot", False),
     ("Statement", "/statements", False),

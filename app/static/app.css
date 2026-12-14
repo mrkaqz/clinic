@@ -75,3 +75,11 @@ details.drill summary{cursor:pointer;color:var(--brand)}
 .tile-unit{font-size:.75rem;color:var(--muted)}
 .chart-box{position:relative;height:280px}
 .export-links{margin:.2rem 0 .8rem}
+/* disabled selects (person field) + month grid */
+select:disabled{opacity:.5;cursor:not-allowed}
+.grid-table th,.grid-table td{padding:.3rem .4rem}
+.grid-table td.num{white-space:nowrap}
+input.grid-in:not([type=checkbox]){width:6.5rem;min-width:0;padding:.3rem .4rem;text-align:right;font-variant-numeric:tabular-nums}
+.grid-table td.num input.grid-in{display:inline-block}
+@media(max-width:640px){input.grid-in:not([type=checkbox]){width:100%;display:block}}
+.grid-table td.nowrap{white-space:nowrap}

@@ -16,7 +16,7 @@
         <datalist id="cats-{{ t.id }}">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
       </label>
       <label>บุคคล
-        <select name="person_id">
+        <select name="person_id" data-enable-for="advance_dividend,payroll">
           <option value="">-</option>
           {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if p.id == t.person_id }}>{{ p.display_name }}</option>{% endfor %}
         </select>

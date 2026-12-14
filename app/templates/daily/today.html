@@ -11,7 +11,7 @@
   </form>
   <a class="chip" href="/today?date={{ next.isoformat() }}">วันถัดไป &rsaquo;</a>
   <a class="chip" href="/today?date={{ today.isoformat() }}">วันนี้</a>
-  <a class="chip" href="/today/month?ym={{ ym }}">ดูทั้งเดือน</a>
+  <a class="chip" href="/month?ym={{ ym }}">ดูทั้งเดือน</a>
 </div>
 {% for e in errors %}<div class="flash error" role="alert">{{ e }}</div>{% endfor %}
 <div class="grid2">

@@ -33,7 +33,7 @@ def _login_page(request: Request, name: str, ctx: dict | None = None, status: in
 
 @router.get("/")
 def index(request: Request, user: User | None = Depends(auth.optional_user)):
-    return RedirectResponse("/today" if user else "/login", status_code=303)
+    return RedirectResponse("/month" if user else "/login", status_code=303)
 
 
 @router.get("/login")

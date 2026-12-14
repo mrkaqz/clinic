@@ -143,4 +143,4 @@ def test_editor_sync_button(admin_client, make_client):
     with respx.mock() as m:
         m.get(f"{BASE}/receipts").respond(200, json={"receipts": []})
         r = ed.post("/ops/loyverse/sync", data={"csrf_token": csrf(ed), "next": "//evil.com"})
-    assert r.status_code == 303 and r.headers["location"] == "/today"
+    assert r.status_code == 303 and r.headers["location"] == "/month"

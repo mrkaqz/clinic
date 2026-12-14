@@ -211,7 +211,7 @@ def test_credit_row_never_creates_advance(ctx):  # noqa: F811
 
 @pytest.mark.parametrize("path", [
     "/today?date=0001-01-01", "/today?date=9999-12-31", "/expenses?ym=9999-01", "/payroll?ym=1000-05",
-    "/summary?ym=2900-01", "/ot?ym=0100-01", "/today/month?ym=9999-12", "/dividends?year=99999",
+    "/summary?ym=2900-01", "/ot?ym=0100-01", "/month?ym=9999-12", "/dividends?year=99999",
     "/yearly?year=99999", "/yearly?year=100",
 ])
 def test_out_of_range_params_are_400(admin_client, path):

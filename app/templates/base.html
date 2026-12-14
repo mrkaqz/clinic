@@ -6,6 +6,7 @@
   <title>{% block title %}{{ title|default("บัญชีร้าน") }}{% endblock %} · ทรายมูลสัตวแพทย์</title>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
 </head>
 <body{% if user %} hx-headers='{{ {"X-CSRF-Token": csrf_token}|tojson }}'{% endif %}>
 {% if user %}
@@ -14,7 +15,7 @@
   <nav class="nav" aria-label="เมนูหลัก">
     {% for label, path, admin_only in nav %}
       {% if not admin_only or is_admin %}
-      <a href="{{ path }}" class="{{ 'active' if current_path == path or current_path.startswith(path ~ '/') else '' }}">{{ label }}</a>
+      <a href="{{ path }}" class="{{ 'active' if current_path == path or current_path.startswith(path ~ '/') or (path == '/month' and current_path.startswith('/today')) else '' }}">{{ label }}</a>
       {% endif %}
     {% endfor %}
   </nav>
