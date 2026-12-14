@@ -170,6 +170,7 @@ def disconnect(db: Session, secret: str) -> None:
     for k in (KEY_CACHE, KEY_ACCOUNT):
         settings_store.set_setting(db, k, None, secret)
     db.commit()
+    reset_caches()
 
 
 # ====================================================================== MSAL / tokens
@@ -178,6 +179,16 @@ def _make_msal_app(client_id: str, authority: str, cache: msal.SerializableToken
 
 
 _token_lock = threading.Lock()
+_apps: dict[tuple[str, str], list] = {}  # (client_id, authority) -> [app, cache, raw cache text it was built from]
+_tokens: dict[tuple[str, str, str], tuple[str, float]] = {}  # (client_id, authority, account) -> (token, expiry)
+TOKEN_SKEW = 300  # seconds before expiry at which a cached token is no longer reused
+
+
+def reset_caches() -> None:
+    """Forget cached msal apps and access tokens (disconnect, tests)."""
+    with _token_lock:
+        _apps.clear()
+        _tokens.clear()
 
 
 def _persist_cache(db: Session, cache: msal.SerializableTokenCache, secret: str, account: str | None = None) -> None:
@@ -188,27 +199,47 @@ def _persist_cache(db: Session, cache: msal.SerializableTokenCache, secret: str,
 
 
 def get_token(db: Session, secret: str) -> str:
-    """Access token via the cached refresh token (msal refreshes transparently)."""
+    """Access token via the cached refresh token (msal refreshes transparently).
+
+    The msal app is reused per (client_id, authority) and the access token until 5 minutes before expiry."""
     with _token_lock:
         cfg = load_config(db, secret)
         raw = _get_secret(db, KEY_CACHE, secret)
         if not cfg.client_id or not raw:
             raise OneDriveNotConnected("ยังไม่ได้เชื่อมต่อ OneDrive")
-        cache = msal.SerializableTokenCache()
-        try:
-            cache.deserialize(raw)
-        except Exception:
-            raise OneDriveNotConnected("ข้อมูลการเชื่อมต่อ OneDrive เสียหาย กรุณาเชื่อมต่อใหม่") from None
-        app = _make_msal_app(cfg.client_id, cfg.authority, cache)
+        key = (cfg.client_id, cfg.authority)
+        tkey = key + (cfg.account,)
+        ent = _apps.get(key)
+        if ent is None or ent[2] != raw:  # first use, or the stored cache changed behind our back (re-connect)
+            _tokens.pop(tkey, None)
+            cache = msal.SerializableTokenCache()
+            try:
+                cache.deserialize(raw)
+            except Exception:
+                raise OneDriveNotConnected("ข้อมูลการเชื่อมต่อ OneDrive เสียหาย กรุณาเชื่อมต่อใหม่") from None
+            ent = [_make_msal_app(cfg.client_id, cfg.authority, cache), cache, raw]
+            _apps[key] = ent
+        hit = _tokens.get(tkey)
+        if hit and hit[1] - TOKEN_SKEW > time.time():
+            return hit[0]
+        app, cache = ent[0], ent[1]
         accounts = app.get_accounts()
         acct = next((a for a in accounts if a.get("username") == cfg.account), accounts[0] if accounts else None)
         if acct is None:
             raise OneDriveNotConnected("ไม่พบบัญชี OneDrive ที่เชื่อมต่อ กรุณาเชื่อมต่อใหม่")
         result = app.acquire_token_silent(SCOPES, account=acct)
         if not result or "access_token" not in result:
+            _apps.pop(key, None)
             raise OneDriveNotConnected("เซสชัน OneDrive หมดอายุ กรุณาเชื่อมต่อใหม่")
         if cache.has_state_changed:
             _persist_cache(db, cache, secret)
+            ent[2] = cache.serialize()
+        try:
+            ttl = float(result.get("expires_in"))
+        except (TypeError, ValueError):
+            ttl = 0.0
+        if ttl > 0:
+            _tokens[tkey] = (result["access_token"], time.time() + ttl)
         return result["access_token"]
 
 
@@ -366,18 +397,73 @@ class GraphClient:
         sess = self._request("POST", base + "/createUploadSession", json={
             "item": {"@microsoft.graph.conflictBehavior": "replace", "name": remote_name}})
         upload_url = sess.json()["uploadUrl"]
-        result: dict = {}
         with open(local_path, "rb") as fh:
-            start = 0
+            return self._upload_chunks(fh, upload_url, size)
+
+    def _next_offset(self, upload_url: str, size: int) -> int:
+        """Ask the upload session where it expects the next byte (``nextExpectedRanges[0]``)."""
+        resp = self._request("GET", upload_url, auth=False, ok=(200,))
+        ranges = (resp.json() or {}).get("nextExpectedRanges") or []
+        if not ranges:
+            return size  # nothing expected any more -> server already has everything
+        try:
+            return int(str(ranges[0]).split("-")[0])
+        except ValueError:
+            raise OneDriveError("OneDrive ตอบข้อมูลการอัปโหลดไม่ถูกต้อง") from None
+
+    def _upload_chunks(self, fh, upload_url: str, size: int) -> dict:
+        """PUT 5 MiB chunks. On a transport error / 5xx / 429 / 416 re-sync with the session and resume there."""
+        own = self._http is None
+        client = self._client()
+        result: dict = {}
+        start = 0
+        failures = 0
+        try:
             while start < size:
+                fh.seek(start)
                 chunk = fh.read(CHUNK_SIZE)
                 end = start + len(chunk) - 1
-                resp = self._request(
-                    "PUT", upload_url, auth=False, content=chunk, ok=(200, 201, 202),
-                    headers={"Content-Range": f"bytes {start}-{end}/{size}", "Content-Length": str(len(chunk))})
-                if resp.status_code in (200, 201) and resp.content:
-                    result = resp.json()
-                start = end + 1
+                resp = None
+                try:
+                    resp = client.put(upload_url, content=chunk, headers={
+                        "Content-Range": f"bytes {start}-{end}/{size}", "Content-Length": str(len(chunk))})
+                except httpx.TransportError:
+                    pass
+                if resp is not None and resp.status_code in (200, 201, 202):
+                    failures = 0
+                    if resp.status_code in (200, 201):
+                        if resp.content:
+                            result = resp.json()
+                        start = end + 1
+                        continue
+                    nxt = end + 1
+                    try:
+                        ranges = (resp.json() or {}).get("nextExpectedRanges") or []
+                        if ranges:
+                            nxt = int(str(ranges[0]).split("-")[0])
+                    except (ValueError, TypeError):
+                        pass
+                    start = nxt
+                    continue
+                if resp is not None and resp.status_code not in (416, 429, 500, 502, 503, 504):
+                    raise _graph_error(resp)
+                failures += 1
+                if failures > MAX_ATTEMPTS:
+                    if resp is None:
+                        raise OneDriveError("เชื่อมต่อ OneDrive ไม่ได้ (อัปโหลดไฟล์ขนาดใหญ่ไม่สำเร็จ)")
+                    raise _graph_error(resp)
+                if resp is None or resp.status_code != 416:
+                    wait = float(2 ** failures)
+                    if resp is not None:
+                        try:
+                            wait = float(resp.headers.get("Retry-After", ""))
+                        except ValueError:
+                            pass
+                    _sleep(min(max(wait, 0), 120))
+                start = self._next_offset(upload_url, size)
+        finally:
+            if own:
+                client.close()
         return result
 
     def list_remote(self, subfolder: str = "") -> list[dict]:

@@ -384,15 +384,17 @@ def html_to_pdf(html: str) -> bytes:
 
 
 # ---------------------------------------------------------------------------- on month close
-def generate_month_exports(db: Session, year_ad: int, month: int, out_dir: Path) -> list[Path]:
+def generate_month_exports_with_warnings(db: Session, year_ad: int, month: int,
+                                         out_dir: Path) -> tuple[list[Path], list[str]]:
     """Write ``saimoon-{year_be}-{month:02d}.pdf`` and ``.xlsx`` into ``out_dir`` (created if needed).
 
-    Returns the paths actually written; the PDF is skipped (with a warning) when WeasyPrint is missing."""
+    Returns ``(paths_written, warnings)``; the PDF is skipped (with a warning) when WeasyPrint is missing."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     year_be = year_ad + 543
     rep = ledger.month_report(db, year_ad, month)
     paths: list[Path] = []
+    warnings: list[str] = []
     xlsx = out_dir / month_filename(year_be, month, "xlsx")
     xlsx.write_bytes(month_xlsx(db, rep))
     paths.append(xlsx)
@@ -402,4 +404,13 @@ def generate_month_exports(db: Session, year_ad: int, month: int, out_dir: Path)
         paths.insert(0, pdf)
     except RuntimeError as exc:
         log.warning("ข้ามการสร้าง PDF %s: %s", pdf.name, exc)
-    return paths
+        warnings.append("ข้ามการสร้างไฟล์ PDF (WeasyPrint ไม่พร้อมใช้งาน) มีเฉพาะไฟล์ Excel")
+    except Exception as exc:
+        log.exception("PDF generation failed for %s", pdf.name)
+        warnings.append(f"สร้างไฟล์ PDF ไม่สำเร็จ ({type(exc).__name__}) มีเฉพาะไฟล์ Excel")
+    return paths, warnings
+
+
+def generate_month_exports(db: Session, year_ad: int, month: int, out_dir: Path) -> list[Path]:
+    """Compatibility wrapper: paths only (see :func:`generate_month_exports_with_warnings`)."""
+    return generate_month_exports_with_warnings(db, year_ad, month, out_dir)[0]

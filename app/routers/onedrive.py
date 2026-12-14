@@ -4,7 +4,6 @@ from __future__ import annotations
 import logging
 import os
 import re
-import threading
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request
@@ -12,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from app import auth, scheduler, settings_store
+from app import auth, maintenance, scheduler, settings_store
 from app.audit import log_change
 from app.db import get_db
 from app.models import User
@@ -26,7 +25,6 @@ router = APIRouter()
 PAGE = "/ops/onedrive"
 CONFIRM_WORD = "RESTORE"
 _CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
-_backup_lock = threading.Lock()
 
 
 def _local(value: str | None) -> str:
@@ -141,16 +139,20 @@ def _backup_and_upload(settings) -> None:
     except Exception:
         pass  # recorded
     finally:
-        _backup_lock.release()
+        maintenance.backup_lock.release()
 
 
 @router.post(PAGE + "/backup-now")
 def onedrive_backup_now(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_admin)):
     if not onedrive.is_connected(db):
         return back(db, request, PAGE, "ยังไม่ได้เชื่อมต่อ OneDrive", "error")
-    if not _backup_lock.acquire(blocking=False):
-        return back(db, request, PAGE, "กำลังสำรองข้อมูลอยู่ รอสักครู่", "error")
-    _run_in_background(_backup_and_upload, request.app.state.settings)
+    if maintenance.maintenance_lock.locked() or not maintenance.backup_lock.acquire(blocking=False):
+        return back(db, request, PAGE, maintenance.BACKUP_BUSY_MESSAGE, "error")
+    try:
+        _run_in_background(_backup_and_upload, request.app.state.settings)
+    except Exception:
+        maintenance.backup_lock.release()
+        raise
     log_change(db, user, "backup", "backup", "onedrive", None, {"mode": "backup+upload"})
     db.commit()
     return back(db, request, PAGE, "เริ่มสำรองและอัปโหลดเบื้องหลังแล้ว ดูผลที่สถานะด้านล่าง")

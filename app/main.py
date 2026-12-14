@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import auth, db, scheduler
+from app import auth, db, maintenance, scheduler
 from app.config import Settings, get_settings
 from app.routers import auth as auth_router
 from app.routers import daily, dashboard, exports, onedrive, ops, pages, setup, statements, users
@@ -44,6 +44,14 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Saimoon Finance", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.settings = settings
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.middleware("http")
+    async def maintenance_gate(request: Request, call_next):
+        # Restore swaps the database file: refuse everything else until it is done.
+        if maintenance.maintenance_lock.locked() and not request.url.path.startswith("/static") \
+                and request.url.path != "/healthz":
+            return PlainTextResponse(maintenance.BUSY_MESSAGE, status_code=503, headers={"Retry-After": "30"})
+        return await call_next(request)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

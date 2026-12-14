@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import auth, scheduler, settings_store
+from app import auth, maintenance, scheduler, settings_store
 from app.audit import log_change
 from app.db import get_db
 from app.formatting import THAI_MONTHS_FULL
@@ -20,7 +20,7 @@ from app.models import AuditLog, MonthClose, User
 from app.routers._common import back
 from app.services import jobstatus, ledger, loyverse, onedrive, restore, snapshot
 from app.timeutil import BKK, today_bkk
-from app.web import render
+from app.web import check_date, render
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -200,13 +200,20 @@ def _generate_and_upload_exports(request: Request, db: Session, year_be: int, ye
     settings = request.app.state.settings
     out_dir = settings.data_dir / "exports" / str(year_be)
     try:
-        gen = importlib.import_module("app.services.export").generate_month_exports
+        mod = importlib.import_module("app.services.export")
+        gen = getattr(mod, "generate_month_exports_with_warnings", None)
+        plain = getattr(mod, "generate_month_exports")
     except (ImportError, AttributeError):
         log.warning("generate_month_exports not available; month exports skipped")
         return "ยังไม่ได้สร้างไฟล์ส่งออกรายเดือน (ฟังก์ชันส่งออกยังไม่พร้อม)"
+    warnings: list[str] = []
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
-        files = list(gen(db, year_ad, month, out_dir))
+        if gen is not None:
+            paths, warnings = gen(db, year_ad, month, out_dir)
+            files = list(paths)
+        else:
+            files = list(plain(db, year_ad, month, out_dir))
     except Exception as exc:
         log.exception("month export generation failed")
         return f"สร้างไฟล์ส่งออกรายเดือนไม่สำเร็จ ({type(exc).__name__})"
@@ -215,13 +222,15 @@ def _generate_and_upload_exports(request: Request, db: Session, year_be: int, ye
             onedrive.upload_in_background(settings, files)
     except Exception:
         log.exception("could not queue onedrive export upload")
-        return "สร้างไฟล์ส่งออกแล้ว แต่เริ่มอัปโหลด OneDrive ไม่สำเร็จ"
-    return None
+        warnings.append("สร้างไฟล์ส่งออกแล้ว แต่เริ่มอัปโหลด OneDrive ไม่สำเร็จ")
+    return "; ".join(warnings) or None
 
 
 @router.post("/close/{year_be}/{month}/reopen")
 def reopen_month(year_be: int, month: int, request: Request, db: Session = Depends(get_db),
                  user: User = Depends(auth.require_admin)):
+    if not (1 <= month <= 12) or not (2400 <= year_be <= 2700):
+        raise HTTPException(404, "ไม่พบเดือน")
     year_ad = year_be - 543
     url = f"/close?year={year_be}"
     row = db.scalar(select(MonthClose).where(MonthClose.year == year_ad, MonthClose.month == month))
@@ -271,12 +280,19 @@ def audit_page(request: Request, user_id: str = "", entity: str = "", date_from:
         q = q.where(AuditLog.entity == entity.strip())
     try:
         if date_from:
-            q = q.where(AuditLog.at >= datetime.combine(date.fromisoformat(date_from), datetime.min.time()) - timedelta(hours=7))
+            d0 = check_date(date.fromisoformat(date_from))
+            q = q.where(AuditLog.at >= datetime.combine(d0, datetime.min.time()) - timedelta(hours=7))
         if date_to:
-            q = q.where(AuditLog.at < datetime.combine(date.fromisoformat(date_to) + timedelta(days=1),
+            d1 = check_date(date.fromisoformat(date_to))
+            q = q.where(AuditLog.at < datetime.combine(d1 + timedelta(days=1),
                                                        datetime.min.time()) - timedelta(hours=7))
-    except ValueError:
+    except (ValueError, HTTPException):
         date_from = date_to = ""
+        q = select(AuditLog)
+        if uid is not None:
+            q = q.where(AuditLog.user_id == uid)
+        if entity.strip():
+            q = q.where(AuditLog.entity == entity.strip())
     total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
     pages = max(1, -(-total // PAGE_SIZE))
     page = min(max(page, 1), pages)
@@ -318,7 +334,10 @@ def backup_page(request: Request, db: Session = Depends(get_db), user: User = De
 async def backup_run(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_admin)):
     settings = request.app.state.settings
     try:
-        path = await run_in_threadpool(scheduler.run_backup_now, settings)
+        # local backup is made now; the OneDrive upload continues in a background thread
+        path = await run_in_threadpool(scheduler.run_locked_backup, settings, True)
+    except scheduler.BackupBusy:
+        return back(db, request, "/ops/backup", maintenance.BACKUP_BUSY_MESSAGE, "error")
     except Exception as exc:
         return back(db, request, "/ops/backup", f"สำรองข้อมูลไม่สำเร็จ ({type(exc).__name__})", "error")
     log_change(db, user, "backup", "backup", path.name, None, {"file": path.name})

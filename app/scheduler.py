@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sqlite3
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import delete
 
 from app import db as appdb
-from app import settings_store
+from app import maintenance, settings_store
 from app.config import Settings
 from app.models import UserSession
 from app.services import jobstatus, loyverse
@@ -37,7 +38,7 @@ def backups_dir(data_dir: Path) -> Path:
 def after_backup(path: Path, settings: Settings | None = None) -> None:
     """Offsite upload to OneDrive when connected. Never raises: failures only set the ``onedrive`` job status."""
     s = settings or _settings
-    if s is None:
+    if s is None or maintenance.maintenance_lock.locked():
         return
     from app.services import onedrive  # lazy: onedrive imports this module's helpers
     try:
@@ -100,7 +101,7 @@ def create_backup(data_dir: Path, now: datetime | None = None, final_name: str |
     d = backups_dir(data_dir)
     d.mkdir(parents=True, exist_ok=True)
     final = d / (final_name or f"app-{now:%Y%m%d-%H%M}.db.gz")
-    raw = d / f".tmp-{os.getpid()}-{now:%Y%m%d%H%M%S}.db"
+    raw = d / f".tmp-{os.getpid()}-{uuid.uuid4().hex}.db"
     gz_tmp = final.with_name(final.name + ".tmp")
     src = sqlite3.connect(str(data_dir / "app.db"), timeout=30)
     try:
@@ -121,21 +122,58 @@ def create_backup(data_dir: Path, now: datetime | None = None, final_name: str |
     return final
 
 
-def run_backup_now(settings: Settings | None = None) -> Path:
-    """Create a backup, prune old ones, record status. Raises on failure (status recorded first)."""
+class BackupBusy(Exception):
+    """Another backup (or a restore) is in progress."""
+
+
+def run_backup_now(settings: Settings | None = None, upload: bool = True) -> Path:
+    """Create a backup, prune old ones, record status. Raises on failure (status recorded first).
+
+    ``upload=False`` skips the offsite step (the caller runs :func:`after_backup` itself)."""
     s = settings or _settings
     if s is None:
         raise RuntimeError("scheduler settings not configured")
     try:
         path = create_backup(s.data_dir)
         prune_backups(s.data_dir)
-        after_backup(path, s)
+        if upload:
+            after_backup(path, s)
     except Exception as exc:
         log.exception("backup failed")
         _record(s, "backup", False, f"{type(exc).__name__}: {exc}")
         raise
     _record(s, "backup", True, f"{path.name} ({path.stat().st_size:,} bytes)")
     return path
+
+
+def run_locked_backup(settings: Settings | None = None, background_upload: bool = False) -> Path:
+    """Backup under the shared ``backup_lock``. Raises :class:`BackupBusy` when one is already running.
+
+    With ``background_upload`` the local backup is made synchronously and the offsite upload runs in a
+    background thread (which then releases the lock)."""
+    s = settings or _settings
+    if s is None:
+        raise RuntimeError("scheduler settings not configured")
+    if maintenance.maintenance_lock.locked() or not maintenance.backup_lock.acquire(blocking=False):
+        raise BackupBusy()
+    handed_off = False
+    try:
+        path = run_backup_now(s, upload=not background_upload)
+        if background_upload:
+            from app.services import onedrive  # lazy
+
+            def upload_job() -> None:
+                try:
+                    after_backup(path, s)
+                finally:
+                    maintenance.backup_lock.release()
+
+            onedrive._spawn(upload_job)
+            handed_off = True
+        return path
+    finally:
+        if not handed_off:
+            maintenance.backup_lock.release()
 
 
 # ------------------------------------------------------------------ jobs
@@ -148,6 +186,8 @@ def _record(s: Settings, job: str, ok: bool, message: str) -> None:
 
 
 def job_loyverse(s: Settings) -> None:
+    if maintenance.maintenance_lock.locked():
+        return
     try:
         with appdb.SessionLocal() as db:
             if not settings_store.is_set(db, loyverse.TOKEN_KEY):
@@ -161,7 +201,9 @@ def job_loyverse(s: Settings) -> None:
 
 def job_backup(s: Settings) -> None:
     try:
-        run_backup_now(s)
+        run_locked_backup(s)
+    except BackupBusy:
+        log.info("backup skipped: another backup or a restore is running")
     except Exception:
         pass  # already logged + recorded
 
@@ -174,6 +216,8 @@ def purge_sessions() -> int:
 
 
 def job_purge(s: Settings) -> None:
+    if maintenance.maintenance_lock.locked():
+        return
     try:
         n = purge_sessions()
         _record(s, "purge_sessions", True, f"ลบ session หมดอายุ {n} รายการ")
@@ -201,6 +245,26 @@ def start(settings: Settings) -> BackgroundScheduler | None:
     sch.start()
     _scheduler = sch
     return sch
+
+
+def pause() -> bool:
+    """Pause scheduled jobs (restore in progress). No-op (False) when the scheduler is not running."""
+    if _scheduler is None:
+        return False
+    try:
+        _scheduler.pause()
+        return True
+    except Exception:
+        log.exception("could not pause scheduler")
+        return False
+
+
+def resume() -> None:
+    if _scheduler is not None:
+        try:
+            _scheduler.resume()
+        except Exception:
+            log.exception("could not resume scheduler")
 
 
 def stop() -> None:

@@ -1,16 +1,17 @@
 """Excel/PDF downloads (all logged-in roles). Closed months serve the stored file when one exists."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import auth
 from app.db import get_db
-from app.models import MonthClose, User
+from app.models import AuditLog, MonthClose, User
 from app.routers._common import parse_year_month
 from app.services import calc, export, ledger
 from app.timeutil import today_bkk
@@ -39,11 +40,20 @@ def _pdf_bytes(html: str) -> bytes:
 
 
 def _stored(request: Request, db: Session, year_ad: int, month: int, ext: str) -> Path | None:
-    if db.scalar(select(MonthClose.id).where(MonthClose.year == year_ad, MonthClose.month == month)) is None:
+    """Stored export of a closed month, unless data was changed (audited) after the file was written."""
+    closed_at = db.scalar(select(MonthClose.closed_at).where(MonthClose.year == year_ad, MonthClose.month == month))
+    if closed_at is None:
         return None
     path = export.exports_dir(request.app.state.settings.data_dir, year_ad + 543) / export.month_filename(
         year_ad + 543, month, ext)
-    return path if path.is_file() else None
+    if not path.is_file():
+        return None
+    file_time = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).replace(tzinfo=None)
+    # audit rows are naive UTC (like file_time); the close's own audit row is written before the file
+    latest = db.scalar(select(func.max(AuditLog.at)).where(AuditLog.action.notin_(("close", "reopen", "backup"))))
+    if latest is not None and latest > file_time:
+        return None  # edited after the file was written: regenerate on the fly (stored file is not overwritten)
+    return path
 
 
 def _month(request: Request, year: int | None, month: int | None, db: Session, ext: str):

@@ -54,3 +54,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: PDF smoke test (amd64 image from the registry)
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          IMG=$(echo "$TAGS" | grep -m1 ':sha-')
+          echo "Testing $IMG"
+          docker pull --platform linux/amd64 "$IMG"
+          docker run --rm --platform linux/amd64 \
+            -e DATA_DIR=/tmp/d -e APP_ENV=dev -e DISABLE_SCHEDULER=1 \
+            -v "$PWD/scripts:/scripts:ro" \
+            "$IMG" python /scripts/pdf_smoke.py

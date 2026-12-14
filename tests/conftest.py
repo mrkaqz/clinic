@@ -18,9 +18,12 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setenv("COOKIE_SECURE", "false")
     monkeypatch.setenv("APP_ENV", "dev")
     monkeypatch.setenv("DISABLE_SCHEDULER", "1")
+    from app.services import onedrive
+    onedrive.reset_caches()
     application = create_app()
     yield application
     appdb.dispose()
+    onedrive.reset_caches()
 
 
 @pytest.fixture
