@@ -230,6 +230,41 @@ def txns(request: Request, account: int | None = None, ym: str | None = None,
     return render(request, "statements/txns.html", ctx)
 
 
+@router.get("/pdfview")
+def pdfview(request: Request, account: int | None = None, ym: str | None = None,
+            db: Session = Depends(get_db), user: User = Depends(auth.require_user)):
+    """Read-only view laid out like the SCB statement PDF, for eyeballing against the original."""
+    accounts = _scb_accounts(db)
+    if account is None and accounts:
+        account = accounts[0].id
+    months = _month_options(db, account) if account else []
+    parsed = _ym_parse(ym) or (_ym_parse(months[0][0]) if months else None)
+    rows: list[BankTxn] = []
+    if account and parsed:
+        y, m = parsed
+        start = date(y, m, 1)
+        end = date(y + (m == 12), (m % 12) + 1, 1)
+        rows = list(db.scalars(
+            select(BankTxn).where(BankTxn.account_id == account, BankTxn.posted_at >= start, BankTxn.posted_at < end)
+            .order_by(BankTxn.posted_at, BankTxn.id)
+        ))
+    opening = rows[0].balance_satang - rows[0].amount_satang if rows else None
+    closing = rows[-1].balance_satang if rows else None
+    total_debit = -sum(t.amount_satang for t in rows if t.amount_satang < 0)
+    total_credit = sum(t.amount_satang for t in rows if t.amount_satang > 0)
+    ctx = {
+        "accounts": accounts, "account_id": account, "months": months,
+        "ym": f"{parsed[0]:04d}-{parsed[1]:02d}" if parsed else "",
+        "rows": rows, "opening": opening, "closing": closing,
+        "total_debit": total_debit, "total_credit": total_credit,
+        "count_debit": sum(1 for t in rows if t.amount_satang < 0),
+        "count_credit": sum(1 for t in rows if t.amount_satang > 0),
+        "balance_ok": opening is None or opening + total_credit - total_debit == closing,
+        "review_count": _review_count(db), "mode": "pdfview", **_lookups(db),
+    }
+    return render(request, "statements/pdfview.html", ctx)
+
+
 @router.get("/review")
 def review(request: Request, db: Session = Depends(get_db), user: User = Depends(auth.require_user)):
     rows = list(db.scalars(select(BankTxn).where(needs_review_filter()).order_by(BankTxn.posted_at, BankTxn.id).limit(500)))

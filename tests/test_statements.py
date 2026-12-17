@@ -364,3 +364,25 @@ def test_reclassify_clears_person_for_non_person_class(ctx):
         svc.reclassify(s, t.id, "advance_dividend", None, nat, None, u)
         s.commit()
         assert s.get(BankTxn, t.id).person_id == nat
+
+
+def test_pdfview_matches_scb_layout(ctx):
+    c, acc = ctx
+    parsed = stmt()
+    with appdb.SessionLocal() as s:
+        svc.import_parsed(s, acc, parsed, _user(s))
+        s.commit()
+    r = c.get(f"/statements/pdfview?account={acc}&ym=2026-08")
+    assert r.status_code == 200
+    t = r.text
+    assert "BALANCE BROUGHT FORWARD" in t and "DESC :" in t and "NOTE :ค่ายา" in t
+    assert f"{parsed.opening_balance / 100:,.2f}" in t
+    assert f"{parsed.total_debit / 100:,.2f}" in t and f"{parsed.total_credit / 100:,.2f}" in t
+    assert f"{parsed.count_debit} / {parsed.count_credit}" in t
+    assert "✓" in t and "01/08/26" in t
+
+
+def test_pdfview_empty(ctx):
+    c, acc = ctx
+    r = c.get(f"/statements/pdfview?account={acc}")
+    assert r.status_code == 200 and "ไม่มีรายการ" in r.text

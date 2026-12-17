@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Statement · ตรวจกับ PDF{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Statement</h1></div>
+{% include "statements/_tabs.html" %}
+<section class="card">
+  <form method="get" action="/statements/pdfview" class="form-grid">
+    <label>บัญชี
+      <select name="account">{% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id == account_id }}>{{ a.name }}</option>{% endfor %}</select>
+    </label>
+    <label>เดือน
+      <select name="ym">{% for k, label in months %}<option value="{{ k }}" {{ 'selected' if k == ym }}>{{ label }}</option>{% endfor %}</select>
+    </label>
+    <div class="actions"><button type="submit">แสดง</button></div>
+  </form>
+</section>
+<section class="card">
+  <p class="muted small">แสดงในรูปแบบเดียวกับ SCB Statement PDF เพื่อเทียบทีละบรรทัด (อ่านอย่างเดียว) — คอลัมน์ขวาสุดคือการจัดประเภทของระบบ</p>
+  {% if rows %}
+  <div class="table-wrap">
+  <table class="scb">
+    <thead><tr>
+      <th>Date</th><th>Time</th><th>Code</th><th>Channel</th>
+      <th class="num">Debit/Credit</th><th class="num">Balance/Baht</th><th>Description/Note</th><th>ระบบจัดเป็น</th>
+    </tr></thead>
+    <tbody>
+      <tr class="muted"><td colspan="5">BALANCE BROUGHT FORWARD</td><td class="num">{{ opening|baht }}</td><td colspan="2"></td></tr>
+      {% for t in rows %}
+      <tr>
+        <td>{{ t.posted_at.strftime('%d/%m/%y') }}</td>
+        <td>{{ t.posted_at.strftime('%H:%M') }}</td>
+        <td>{{ t.code or '' }}</td>
+        <td>{{ t.channel or '' }}</td>
+        <td class="num"><span class="{{ 'pos' if t.amount_satang > 0 else 'neg' }}">{{ (t.amount_satang|abs)|baht }}</span></td>
+        <td class="num">{{ t.balance_satang|baht }}</td>
+        <td class="wrap">DESC :{{ t.description or '' }}<br>NOTE :{{ t.note or '-' }}</td>
+        <td>
+          <span class="badge{{ ' warn' if t.txn_class.value == 'unclassified' }}">{{ class_labels[t.txn_class.value] }}</span>
+          {% if t.attributed_date != t.posted_at.date() %}<span class="small">→ {{ t.attributed_date.strftime('%d/%m') }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><td colspan="5">TOTAL AMOUNTS (Debit)</td><td class="num">{{ total_debit|baht }}</td><td colspan="2"></td></tr>
+      <tr><td colspan="5">TOTAL AMOUNTS (Credit)</td><td class="num">{{ total_credit|baht }}</td><td colspan="2"></td></tr>
+      <tr><td colspan="5">TOTAL ITEMS (Debit / Credit)</td><td class="num">{{ count_debit }} / {{ count_credit }}</td><td colspan="2"></td></tr>
+      <tr><td colspan="5">ยอดคงเหลือสิ้นงวด</td><td class="num">{{ closing|baht }}</td>
+        <td colspan="2">{% if balance_ok %}<span class="pos small">✓ ยกมา + เข้า − ออก = คงเหลือ</span>{% else %}<span class="neg small">✗ ยอดไม่ตรง — อาจมีรายการขาดหรือซ้ำ</span>{% endif %}</td></tr>
+    </tfoot>
+  </table>
+  </div>
+  {% else %}<p class="muted">ไม่มีรายการ</p>{% endif %}
+</section>
+{% endblock %}

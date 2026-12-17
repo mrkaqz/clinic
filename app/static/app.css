@@ -212,3 +212,17 @@ input.grid-in{display:inline-block;width:5.5rem;min-width:0;text-align:right}
   .grid-table th:first-child,.grid-table td:first-child{position:static}
   td.wrap{max-width:none}
 }
+
+/* SCB statement look-alike (statements/pdfview): stays a real table on phones */
+table.scb{font-size:.85rem}
+table.scb th,table.scb td{padding:.3rem .45rem;white-space:nowrap}
+table.scb td.wrap{white-space:normal;min-width:14rem}
+table.scb tfoot td{font-weight:700;border-top:1px solid var(--line)}
+@media(max-width:640px){
+  table.scb{display:table}
+  table.scb thead{display:table-header-group}
+  table.scb tbody{display:table-row-group}
+  table.scb tfoot{display:table-footer-group}
+  table.scb tr{display:table-row}
+  table.scb th,table.scb td{display:table-cell}
+}

@@ -1,6 +1,7 @@
 <nav class="tabs" aria-label="Statement">
   <a href="/statements" class="{{ 'active' if mode == 'index' }}">นำเข้า</a>
   <a href="/statements/txns" class="{{ 'active' if mode == 'txns' }}">รายการธนาคาร</a>
+  <a href="/statements/pdfview" class="{{ 'active' if mode == 'pdfview' }}">ตรวจกับ PDF</a>
   <a href="/statements/review" class="{{ 'active' if mode == 'review' }}">รอจัดหมวด{% if review_count %} ({{ review_count }}){% endif %}</a>
   <a href="/statements/rules" class="{{ 'active' if mode == 'rules' }}">กฎจัดหมวด</a>
 </nav>
