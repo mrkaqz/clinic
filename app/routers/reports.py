@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app import auth
 from app.db import get_db
-from app.models import User
+from app.locks import is_month_closed
+from app.models import Role, User
 from app.routers._common import parse_ym, period, year_choices
 from app.services import calc, ledger
 from app.timeutil import today_bkk
@@ -30,7 +31,16 @@ def summary_page(request: Request, ym: str | None = None, year: int | None = Non
                  db: Session = Depends(get_db), user: User = Depends(auth.require_user)):
     y, m = parse_ym(ym, year, month)
     rep = ledger.month_report(db, y, m)
-    return render(request, "daily/summary.html", {"title": "สรุปเดือน", "p": period(db, y, m), "rep": rep})
+    first, last = ledger.month_range(y, m)
+    today = today_bkk()
+    # adjustments are dated inside the month being viewed; a closed month is read-only except for admin
+    locked = is_month_closed(db, first) and user.role != Role.admin
+    return render(request, "daily/summary.html", {
+        "title": "สรุปเดือน", "p": period(db, y, m), "rep": rep,
+        "adj_min": first, "adj_max": last,
+        "adj_default": today if first <= today <= last else first,
+        "adj_locked": locked,
+    })
 
 
 @router.get("/dividends")

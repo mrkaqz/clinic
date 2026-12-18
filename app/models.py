@@ -339,6 +339,7 @@ class AccountTxn(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+
 class CashCount(Base):
     __tablename__ = "cash_count"
 
@@ -346,6 +347,18 @@ class CashCount(Base):
     date: Mapped[dt.date] = mapped_column(Date)
     counted_satang: Mapped[int] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BalanceAdjustment(Base):
+    __tablename__ = "balance_adjustment"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
+    date: Mapped[dt.date] = mapped_column(Date)
+    amount_satang: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(Text)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class LoyverseDaily(Base):

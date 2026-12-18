@@ -54,7 +54,7 @@ def snapshot_month(rep: MonthReport) -> dict:
         "balances": [
             {
                 "name": b.name, "kind": b.kind, "opening": b.opening, "inflow": b.inflow,
-                "outflow": b.outflow, "closing": b.closing,
+                "outflow": b.outflow, "closing": b.closing, "adjustments": b.adjustments,
                 "statement_closing": b.statement_closing, "statement_mismatch": b.statement_mismatch,
             }
             for b in rep.balances

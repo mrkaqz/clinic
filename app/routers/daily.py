@@ -13,7 +13,7 @@ from app.audit import log_change
 from app.db import get_db
 from app.formatting import baht_plain, parse_baht, thaidate
 from app.locks import assert_month_open, is_month_closed
-from app.models import DailyIncome, Person, Role, SurgeryEntry, UsEntry, User
+from app.models import Account, DailyIncome, Person, Role, SurgeryEntry, UsEntry, User
 from app.routers import expenses, ot, reports
 from app.routers._common import back, job_status, parse_date, parse_ym, period
 from app.services import ledger, loyverse
@@ -302,3 +302,56 @@ async def month_save(request: Request, db: Session = Depends(get_db), user: User
 def month_page(request: Request, user: User = Depends(auth.require_user)):
     q = request.url.query
     return RedirectResponse("/month" + (f"?{q}" if q else ""), status_code=303)
+
+
+# ---------------------------------------------------------------------------- balance adjustments
+def _summary_url(d: date) -> str:
+    return f"/summary?ym={d.year + 543}-{d.month:02d}"
+
+
+@router.post("/balance-adjust")
+async def balance_adjust_create(request: Request, db: Session = Depends(get_db),
+                                user: User = Depends(auth.require_editor)):
+    from app.models import BalanceAdjustment
+    form = await request.form()
+    try:
+        d = parse_date(str(form.get("date", "")))
+        amt = parse_baht(str(form.get("amount", "")), allow_negative=True)
+    except (HTTPException, ValueError) as exc:
+        raise HTTPException(400, getattr(exc, "detail", str(exc)))
+    try:
+        account_id = int(str(form.get("account", "")))
+    except ValueError:
+        raise HTTPException(400, "ไม่พบบัญชี")
+    if db.get(Account, account_id) is None:
+        raise HTTPException(400, "ไม่พบบัญชี")
+    note = str(form.get("note", "")).strip()
+    if not note:
+        raise HTTPException(400, "กรุณาระบุหมายเหตุ")
+    if amt == 0:
+        raise HTTPException(400, "ยอดต้องไม่ใช่ 0")
+    assert_month_open(db, d, user)
+    adj = BalanceAdjustment(account_id=account_id, date=d, amount_satang=amt, note=note, created_by=user.id)
+    db.add(adj)
+    db.flush()
+    log_change(db, user, "create", "balance_adjustment", adj.id, None,
+               {"account": account_id, "date": d.isoformat(), "amount_satang": amt, "note": note})
+    db.commit()
+    return back(db, request, _summary_url(d), "บันทึกปรับยอดแล้ว")
+
+
+@router.post("/balance-adjust/{adj_id}/delete")
+async def balance_adjust_delete(adj_id: int, request: Request, db: Session = Depends(get_db),
+                                user: User = Depends(auth.require_editor)):
+    from app.models import BalanceAdjustment
+    adj = db.get(BalanceAdjustment, adj_id)
+    if adj is None:
+        raise HTTPException(404, "ไม่พบรายการ")
+    assert_month_open(db, adj.date, user)
+    d = adj.date
+    log_change(db, user, "delete", "balance_adjustment", adj.id,
+               {"account": adj.account_id, "date": adj.date.isoformat(), "amount_satang": adj.amount_satang,
+                "note": adj.note}, None)
+    db.delete(adj)
+    db.commit()
+    return back(db, request, _summary_url(d), "ลบปรับยอดแล้ว")

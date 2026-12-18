@@ -17,6 +17,7 @@ from app.models import (
     Account,
     AccountKind,
     AccountTxn,
+    BalanceAdjustment,
     BankTxn,
     CashCount,
     DailyIncome,
@@ -131,6 +132,8 @@ class AccountReport:
     statement_closing: int | None = None
     statement_mismatch: bool = False
     last_count: calc.DayBalance | None = None
+    adjustments: int = 0  # balance adjustments dated in this month (signed; already included in closing)
+    adjustment_rows: list = field(default_factory=list)  # BalanceAdjustment rows of this month
 
 
 @dataclass
@@ -257,6 +260,11 @@ def _flows(db: Session, acct: Account, upto: dt.date) -> list[calc.DayMovement]:
         return calc.DayMovement(day, amount if amount > 0 else 0, -amount if amount < 0 else 0)
 
     out: list[calc.DayMovement] = []
+    # Balance adjustments (manual plug on any account) apply to every kind, before the kind-specific rows.
+    for adj in db.scalars(select(BalanceAdjustment).where(
+            BalanceAdjustment.account_id == acct.id,
+            BalanceAdjustment.date >= start, BalanceAdjustment.date <= upto).order_by(BalanceAdjustment.id)):
+        out.append(mv(adj.date, adj.amount_satang))
     if acct.kind == AccountKind.cash:
         for r in db.scalars(select(LoyverseDaily).where(LoyverseDaily.date >= start, LoyverseDaily.date <= upto)):
             if r.cash_satang:
@@ -286,6 +294,14 @@ def _flows(db: Session, acct: Account, upto: dt.date) -> list[calc.DayMovement]:
     return out
 
 
+def _adjustment_rows(db: Session, acct: Account, first: dt.date, last: dt.date) -> list[BalanceAdjustment]:
+    """Balance adjustments dated inside [first, last] (signed amounts; they are part of the closing)."""
+    return list(db.scalars(select(BalanceAdjustment).where(
+        BalanceAdjustment.account_id == acct.id,
+        BalanceAdjustment.date >= first, BalanceAdjustment.date <= last,
+    ).order_by(BalanceAdjustment.date, BalanceAdjustment.id)))
+
+
 def _account_report(db: Session, acct: Account, first: dt.date, last: dt.date) -> AccountReport:
     moves = _flows(db, acct, last)
     before = calc.account_balances(acct.opening_balance_satang, [m for m in moves if m.day < first]).closing
@@ -293,7 +309,10 @@ def _account_report(db: Session, acct: Account, first: dt.date, last: dt.date) -
     res = calc.account_balances(before, in_month, _dates(first, last))
     inflow = sum(d.inflow for d in res.days)
     outflow = sum(d.outflow for d in res.days)
-    rep = AccountReport(acct.id, acct.name, acct.kind.value, before, inflow, outflow, res.closing, res.days)
+    adj_rows = _adjustment_rows(db, acct, first, last)
+    adjustments = sum(a.amount_satang for a in adj_rows)
+    rep = AccountReport(acct.id, acct.name, acct.kind.value, before, inflow, outflow, res.closing, res.days,
+                        adjustments=adjustments, adjustment_rows=adj_rows)
     counted = [d for d in res.days if d.counted is not None]
     rep.last_count = counted[-1] if counted else None
     if acct.kind == AccountKind.scb:
@@ -306,7 +325,8 @@ def _account_report(db: Session, acct: Account, first: dt.date, last: dt.date) -
         )
         if row is not None:
             rep.statement_closing = row.balance_satang
-            rep.statement_mismatch = row.balance_satang != res.closing
+            # compare with the bank-derived closing (before manual adjustments) so a plugged month still flags
+            rep.statement_mismatch = row.balance_satang != (res.closing - adjustments)
     return rep
 
 

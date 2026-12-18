@@ -19,9 +19,9 @@
 <tr><td>Diff กระทบยอดรวมเดือน (วันที่รอ statement {{ rep.pending_days }} วัน)</td><td class="num">{{ m(rep.recon_diff) }}</td></tr>
 </tbody></table>
 <table>
-<thead><tr><th>บัญชี</th><th class="num">ยกมา</th><th class="num">เข้า</th><th class="num">ออก</th><th class="num">คงเหลือ</th></tr></thead>
+<thead><tr><th>บัญชี</th><th class="num">ยกมา</th><th class="num">เข้า</th><th class="num">ออก</th><th class="num">ปรับยอด</th><th class="num">คงเหลือ</th></tr></thead>
 <tbody>{% for b in rep.balances %}
-<tr><td>{{ b.name }}</td><td class="num">{{ b.opening|baht }}</td><td class="num">{{ b.inflow|baht }}</td><td class="num">{{ b.outflow|baht }}</td><td class="num"><b>{{ b.closing|baht }}</b></td></tr>
+<tr><td>{{ b.name }}</td><td class="num">{{ b.opening|baht }}</td><td class="num">{{ b.inflow|baht }}</td><td class="num">{{ b.outflow|baht }}</td><td class="num">{{ b.adjustments|baht }}</td><td class="num"><b>{{ b.closing|baht }}</b></td></tr>
 {% endfor %}</tbody>
 </table>
 

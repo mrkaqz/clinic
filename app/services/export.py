@@ -153,10 +153,10 @@ def _sheet_summary(ws, rep: ledger.MonthReport, label: str) -> None:
     r += 1
     ws.cell(row=r, column=1, value="ยอดคงเหลือบัญชี").font = Font(bold=True)
     r += 1
-    _header(ws, r, ["บัญชี", "ยกมา", "เข้า", "ออก", "คงเหลือ", "Statement"])
+    _header(ws, r, ["บัญชี", "ยกมา", "เข้า", "ออก", "คงเหลือ", "Statement", "ปรับยอด"])
     r += 1
     for b in rep.balances:
-        _put(ws, r, [b.name, b.opening, b.inflow, b.outflow, b.closing, b.statement_closing], {2, 3, 4, 5, 6})
+        _put(ws, r, [b.name, b.opening, b.inflow, b.outflow, b.closing, b.statement_closing, b.adjustments], {2, 3, 4, 5, 6, 7})
         r += 1
     if rep.warnings:
         r += 1
