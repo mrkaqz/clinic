@@ -48,13 +48,16 @@
 </div>
 <section class="card table-wrap">
   <h2>ยอดคงเหลือบัญชี</h2>
-  <p class="muted small">ปรับยอดลงในเดือนเดียวกันเพื่อให้ยอดสิ้นงวดตรงกับจริง (ยอดปรับมีผลทั้งในเดือนปัจจุบันและเดือนถัดไป) — แก้ไขได้เฉพาะ Admin</p>
   <table>
-    <thead><tr><th>บัญชี</th><th class="num">ยกมา</th><th class="num">เข้า</th><th class="num">ออก</th><th class="num">คงเหลือ</th><th>ตรวจสอบ</th><th class="num">ปรับยอด</th></tr></thead>
+    <thead><tr><th>บัญชี</th><th class="num">ยกมา</th><th class="num">เข้า</th><th class="num">ออก</th><th class="num">ปรับยอด</th><th class="num">คงเหลือ</th><th>ตรวจสอบ</th></tr></thead>
     <tbody>
     {% for b in rep.balances %}
-    <tr><td data-label="บัญชี">{{ b.name }}</td><td class="num" data-label="ยกมา">{{ b.opening|baht }}</td>
-      <td class="num" data-label="เข้า">{{ b.inflow|baht }}</td><td class="num" data-label="ออก">{{ b.outflow|baht }}</td>
+    <tr>
+      <td data-label="บัญชี">{{ b.name }}</td>
+      <td class="num" data-label="ยกมา">{{ b.opening|baht }}</td>
+      <td class="num" data-label="เข้า">{{ b.inflow|baht }}</td>
+      <td class="num" data-label="ออก">{{ b.outflow|baht }}</td>
+      <td class="num" data-label="ปรับยอด">{% if b.adjustments != 0 %}<span class="{{ 'pos' if b.adjustments > 0 else 'neg' }}">{{ b.adjustments|baht }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
       <td class="num" data-label="คงเหลือ"><b>{{ b.closing|baht }}</b></td>
       <td data-label="ตรวจสอบ">
         {% if b.kind == 'scb' %}
@@ -63,40 +66,60 @@
           {% else %}<span class="badge">ตรง statement</span>{% endif %}
         {% elif b.last_count %}นับจริง {{ b.last_count.counted|baht }} ส่วนต่าง {{ money(b.last_count.count_diff) }}{% endif %}
       </td>
-      <td class="num" data-label="ปรับยอด">
-        {% if b.adjustments != 0 %}<span class="{{ 'pos' if b.adjustments > 0 else 'neg' }}">{{ b.adjustments|baht }}</span>{% else %}<span class="muted">-</span>{% endif %}
-      </td></tr>
-      {% for adj in b.adjustment_rows %}
-      <tr class="muted small">
-        <td colspan="5"></td>
-        <td colspan="2">
-          {{ adj.date|thaidate }} : {{ adj.amount_satang|baht }} ({{ adj.note }})
-          {% if can_edit and not adj_locked %}
-          <form method="post" action="/balance-adjust/{{ adj.id }}/delete" style="display:inline">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button type="submit" class="btn btn-sm danger">ลบ</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-      {% if can_edit and not adj_locked %}
-      <tr class="muted small">
-        <td colspan="5"></td>
-        <td colspan="2">
-          <form method="post" action="/balance-adjust" class="form-inline" style="display:inline">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <input type="hidden" name="account" value="{{ b.account_id }}">
-            <input type="date" name="date" value="{{ adj_default.isoformat() }}" min="{{ adj_min.isoformat() }}" max="{{ adj_max.isoformat() }}" required>
-            <input type="text" inputmode="decimal" name="amount" required placeholder="+/- บาท">
-            <input type="text" name="note" required placeholder="เหตุผล" maxlength="200">
-            <button type="submit" class="btn btn-sm">เพิ่มปรับยอด</button>
-          </form>
-        </td>
-      </tr>
-      {% endif %}
+    </tr>
     {% endfor %}
     </tbody>
   </table>
+</section>
+
+<section class="card">
+  <h2>ปรับยอดคงเหลือ</h2>
+  <p class="muted small">ใช้เมื่อยอดในระบบไม่ตรงกับยอดจริง ยอดปรับมีผลทั้งเดือนนี้และเดือนถัดไป ต้องระบุเหตุผลทุกครั้ง{% if adj_locked %} — เดือนนี้ปิดงวดแล้ว (แก้ไขได้เฉพาะ Admin){% endif %}</p>
+  {% if can_edit and not adj_locked %}
+  <form method="post" action="/balance-adjust" class="form-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>บัญชี
+      <select name="account" required>{% for b in rep.balances %}<option value="{{ b.account_id }}">{{ b.name }}</option>{% endfor %}</select>
+    </label>
+    <label>วันที่
+      <input type="date" name="date" value="{{ adj_default.isoformat() }}" min="{{ adj_min.isoformat() }}" max="{{ adj_max.isoformat() }}" required>
+    </label>
+    <label>จำนวน (บาท, ใส่ - เพื่อลด)
+      <input type="text" inputmode="decimal" name="amount" required placeholder="เช่น 500 หรือ -120.50">
+    </label>
+    <label>เหตุผล
+      <input type="text" name="note" required maxlength="200" placeholder="เช่น ยอดนับจริงต่างจากระบบ">
+    </label>
+    <div class="actions"><button type="submit">บันทึกปรับยอด</button></div>
+  </form>
+  {% endif %}
+
+  {% set all_adj = [] %}
+  {% for b in rep.balances %}{% for adj in b.adjustment_rows %}{% set _ = all_adj.append((b.name, adj)) %}{% endfor %}{% endfor %}
+  {% if all_adj %}
+  <div class="table-wrap" style="margin-top:1rem">
+  <table>
+    <thead><tr><th>วันที่</th><th>บัญชี</th><th class="num">จำนวน</th><th>เหตุผล</th><th></th></tr></thead>
+    <tbody>
+    {% for name, adj in all_adj %}
+    <tr>
+      <td data-label="วันที่">{{ adj.date|thaidate }}</td>
+      <td data-label="บัญชี">{{ name }}</td>
+      <td class="num" data-label="จำนวน"><span class="{{ 'pos' if adj.amount_satang > 0 else 'neg' }}">{{ adj.amount_satang|baht }}</span></td>
+      <td class="wrap" data-label="เหตุผล">{{ adj.note }}</td>
+      <td>{% if can_edit and not adj_locked %}
+        <form method="post" action="/balance-adjust/{{ adj.id }}/delete" style="display:inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="danger">ลบ</button>
+        </form>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">ยังไม่มีการปรับยอดในเดือนนี้</p>
+  {% endif %}
 </section>
 {% endblock %}
